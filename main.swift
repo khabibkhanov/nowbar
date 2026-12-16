@@ -1026,7 +1026,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Island ekranida hozir to'liq ekrandagi ilova turibdimi: belgi oynasi faqat oddiy Space'larda bo'ladi.
-    private var isFullScreen: Bool { !desktopMarker.isOnActiveSpace }
+    /// `isOnActiveSpace` emas: u klaviatura fokusidagi ekranga qaraydi, ikkinchi monitordagi to'liq ekran ham
+    /// island'ni yashirib yuborardi. Window server esa belgi island ekranida hozir ko'rinayotganini aytadi.
+    private var isFullScreen: Bool {
+        let info = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(desktopMarker.windowNumber))
+            as? [[String: Any]]
+        return info?.first?[kCGWindowIsOnscreen as String] as? Bool != true
+    }
 
     /// Panel barcha Space'larda turadi (macOS uni to'liq ekranga keyin qo'shmaydi), yashirish esa shaffoflik bilan.
     private func updateFullScreenVisibility() {
