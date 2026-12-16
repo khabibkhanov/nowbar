@@ -1,6 +1,6 @@
 import Foundation
 
-/// Interfeys tili. "Avto" - macOS tili: o'zbekcha, ruscha, boshqa hamma til uchun inglizcha.
+/// Interfeys tili. "Avto" - macOS tili: o'zbekcha, ruscha, boshqa hamma til uchun inglizcha (en-UZ - o'zbekcha).
 final class Language: ObservableObject {
     enum Choice: String, CaseIterable { case auto, uz, ru, en }
 
@@ -22,7 +22,8 @@ final class Language: ObservableObject {
         for language in preferred {
             if language.hasPrefix("uz") { return .uz }
             if language.hasPrefix("ru") { return .ru }
-            if language.hasPrefix("en") { return .en }
+            // en-UZ: tizim inglizcha, mintaqa O'zbekiston. Bunday Mac'lar ko'p, ular uchun o'zbekcha qoladi.
+            if language.hasPrefix("en") { return language.hasSuffix("-UZ") ? .uz : .en }
         }
         return .en
     }
