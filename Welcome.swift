@@ -25,6 +25,7 @@ struct WelcomeView: View {
 
     @StateObject private var player = Player()
     @StateObject private var island = Island()
+    @ObservedObject private var language = Language.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -34,31 +35,31 @@ struct WelcomeView: View {
 
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("NowBar'ga xush kelibsiz")
+                    Text(L.welcomeTitle)
                         .font(.system(size: 24, weight: .bold))
-                    Text("Hozir qo'yilgan musiqa endi doim ko'z oldingizda - notch atrofida.")
+                    Text(L.welcomeText)
                         .foregroundStyle(.secondary)
                 }
 
                 VStack(alignment: .leading, spacing: 16) {
-                    step("music.note", "Musiqa qo'ying",
-                         "Spotify, Yandex Music, YouTube yoki istalgan pleyerda. Island o'zi paydo bo'ladi.")
-                    step("cursorarrow.motionlines", "Notch'ga olib boring",
-                         "Sichqonchani kamera tomonga olib borsangiz pleyer ochiladi.")
-                    step("gearshape", "Sozlamalar island ichida",
-                         "Ochilgan island'dagi ⚙ tugmasi. Musiqa yo'q paytda ham notch'ga olib borsangiz ochiladi.")
+                    step("music.note", L.stepPlay,
+                         L.stepPlayText)
+                    step("cursorarrow.motionlines", L.stepHover,
+                         L.stepHoverText)
+                    step("gearshape", L.stepSettings,
+                         L.stepSettingsText)
                 }
 
                 Divider().opacity(0.5)
 
-                Toggle("Kompyuter yonganda ishga tushsin", isOn: $launchAtLogin)
+                Toggle(L.launchAtLogin, isOn: $launchAtLogin)
                     .toggleStyle(.switch)
                     .onChange(of: launchAtLogin) { _, on in
                         try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
                     }
 
                 Button(action: onDone) {
-                    Text("Boshlash")
+                    Text(L.start)
                         .font(.system(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)

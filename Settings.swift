@@ -7,6 +7,7 @@ import SwiftUI
 struct IslandSettings: View {
     @ObservedObject var player: Player
     @ObservedObject var island: Island
+    @ObservedObject private var language = Language.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     private var version: String {
@@ -18,8 +19,8 @@ struct IslandSettings: View {
             Color.clear.frame(height: island.notch.height + Island.topGap)
 
             HStack(spacing: 8) {
-                IslandIconButton(symbol: "chevron.left", help: "Orqaga") { island.page = .player }
-                Text("Sozlamalar")
+                IslandIconButton(symbol: "chevron.left", help: L.back) { island.page = .player }
+                Text(L.settings)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                 Spacer()
@@ -31,14 +32,14 @@ struct IslandSettings: View {
 
             Color.clear.frame(height: 10)
 
-            row("Rang") {
-                Segmented(options: ["Albomga mos", "Ilova rangi"], selected: player.useAlbumColor ? 0 : 1,
+            row(L.color) {
+                Segmented(options: [L.albumColor, L.appColor], selected: player.useAlbumColor ? 0 : 1,
                           accent: player.accent) { player.useAlbumColor = $0 == 0 }
             }
 
             Color.clear.frame(height: 6)
 
-            row("Kompyuter yonganda ishga tushsin") {
+            row(L.launchAtLogin) {
                 Toggle("", isOn: $launchAtLogin)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -51,7 +52,17 @@ struct IslandSettings: View {
 
             Color.clear.frame(height: 6)
 
-            row("Avtomatik yangilansin") {
+            row(L.hideInFullScreen) {
+                Toggle("", isOn: $island.hideInFullScreen)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .tint(player.accent)
+            }
+
+            Color.clear.frame(height: 6)
+
+            row(L.autoUpdate) {
                 Toggle("", isOn: $island.autoUpdate)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -59,14 +70,23 @@ struct IslandSettings: View {
                     .tint(player.accent)
             }
 
+            Color.clear.frame(height: 6)
+
+            row(L.language) {
+                let choices = Language.Choice.allCases
+                Segmented(options: choices.map { $0 == .auto ? L.automatic : $0.rawValue.uppercased() },
+                          selected: choices.firstIndex(of: language.choice) ?? 0,
+                          accent: player.accent) { language.choice = choices[$0] }
+            }
+
             Color.clear.frame(height: 10)
 
             HStack(spacing: 6) {
-                IslandPill(title: "Fikr bildirish", symbol: "bubble.left.fill") { island.showFeedback() }
-                IslandPill(title: "Yangilash", symbol: "arrow.triangle.2.circlepath") { island.checkForUpdates() }
+                IslandPill(title: L.feedback, symbol: "bubble.left.fill") { island.showFeedback() }
+                IslandPill(title: L.update, symbol: "arrow.triangle.2.circlepath") { island.checkForUpdates() }
                 Spacer()
-                IslandIconButton(symbol: "questionmark", help: "Qo'llanma") { island.showGuide() }
-                IslandIconButton(symbol: "power", help: "Chiqish") { NSApp.terminate(nil) }
+                IslandIconButton(symbol: "questionmark", help: L.guide) { island.showGuide() }
+                IslandIconButton(symbol: "power", help: L.quit) { NSApp.terminate(nil) }
             }
             .frame(height: Island.control)
 

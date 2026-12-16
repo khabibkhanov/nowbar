@@ -53,6 +53,10 @@ final class Player: ObservableObject {
     private static let switchGrace: TimeInterval = 1.5
     private var elapsed = 0.0
     private var elapsedAt = Date()
+    /// Surilgandan keyin pleyer tasdiqlashini kutayotgan pozitsiya.
+    private var pendingSeek: DispatchWorkItem?
+    private static let seekGrace: TimeInterval = 3
+    private static let seekTolerance = 2.0
     private let isoFormatter = ISO8601DateFormatter()
 
     var useAlbumColor: Bool {
@@ -80,11 +84,7 @@ final class Player: ObservableObject {
     private static func clearOwnQuarantine() {
         let binary = framework + "/Versions/A/MediaRemoteAdapter"
         guard getxattr(binary, "com.apple.quarantine", nil, 0, 0, 0) >= 0 else { return }
-        let xattr = Process()
-        xattr.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
-        xattr.arguments = ["-dr", "com.apple.quarantine", Bundle.main.bundlePath]
-        try? xattr.run()
-        xattr.waitUntilExit()
+        Installer.clearQuarantine(Bundle.main.bundleURL)
     }
 
     func start() {
@@ -182,12 +182,30 @@ final class Player: ObservableObject {
     /// `info` dagi joriy holatni ekranga chiqaradi. `full` - hammasini qayta o'qish (bo'shliq yoki kechiktirilgan o'tishdan keyin).
     private func commitDisplay(full: Bool, timing: Bool = false, art: Bool = false) {
         pendingDisplay = nil
-        if full || timing {
-            elapsed = info["elapsedTime"] as? Double ?? 0
-            elapsedAt = (info["timestamp"] as? String).flatMap(isoFormatter.date(from:)) ?? Date()
-        }
+        if track.title != display.title || track.bundleID != display.bundleID { cancelPendingSeek() }
+        if full || timing { updateTiming() }
         if track != display { display = track }
         if full || art { updateArtwork() }
+    }
+
+    /// Surilgandan keyin pleyer avval eski pozitsiyani yangi vaqt belgisi bilan yuboradi, to'g'risi ~0.5 soniyada keladi.
+    /// Surilgan joyga mos kelmagan xabarni o'tkazib yuboramiz, aks holda progress orqaga sakrab qaytadi.
+    private func updateTiming() {
+        let newElapsed = info["elapsedTime"] as? Double ?? 0
+        let newElapsedAt = (info["timestamp"] as? String).flatMap(isoFormatter.date(from:)) ?? Date()
+        if pendingSeek != nil {
+            let now = Date()
+            let reported = newElapsed + (track.isPlaying ? max(0, now.timeIntervalSince(newElapsedAt)) : 0)
+            guard abs(reported - position(at: now)) <= Self.seekTolerance else { return }
+            cancelPendingSeek()
+        }
+        elapsed = newElapsed
+        elapsedAt = newElapsedAt
+    }
+
+    private func cancelPendingSeek() {
+        pendingSeek?.cancel()
+        pendingSeek = nil
     }
 
     /// So'nggi ma'lum pozitsiyadan hozirgi vaqtgacha hisoblaydi, shunda progress silliq yuradi.
@@ -265,6 +283,17 @@ final class Player: ObservableObject {
         elapsed = seconds
         elapsedAt = Date()
         objectWillChange.send()
+
+        // Pleyer surishni qo'llamasa (masalan, reklama paytida), kutish tugagach uning haqiqiy pozitsiyasiga qaytamiz.
+        cancelPendingSeek()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingSeek = nil
+            self.updateTiming()
+            self.objectWillChange.send()
+        }
+        pendingSeek = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.seekGrace, execute: work)
     }
 
     func openApp() {
@@ -355,8 +384,10 @@ final class Island: ObservableObject {
     static let rowGap: CGFloat = 12
     static let progressHeight: CGFloat = 12
     static let expandedBody = topGap + coverBig + rowGap + progressHeight + 8 + control + bottomGap
-    // Sozlamalar: sarlavha, 10, rang, 6, avto ishga tushish, 6, avto yangilanish, 10, amallar.
-    static let settingsBody = topGap + control + 10 + control + 6 + control + 6 + control + 10 + control + bottomGap
+    // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), 10, amallar.
+    static let settingsRows: CGFloat = 5
+    static let settingsBody = topGap + control + 10 + settingsRows * control + (settingsRows - 1) * 6
+        + 10 + control + bottomGap
     static let idleTile: CGFloat = 32
     static let idleBody = topGap + idleTile + bottomGap
     static let maxBody = max(expandedBody, settingsBody)
@@ -372,8 +403,13 @@ final class Island: ObservableObject {
 
     /// Sozlamalar sahifasidagi amallar (AppDelegate ulaydi).
     var checkForUpdates: () -> Void = {}
-    /// Yangilanish fonda o'zi yuklanib o'rnatilsinmi (Sparkle automaticallyDownloadsUpdates).
+    /// Yangilanish fonda o'zi yuklansinmi (Sparkle automaticallyDownloadsUpdates). O'rnatishdan oldin baribir so'raladi.
     @Published var autoUpdate = true
+    private static let hideInFullScreenKey = "hideInFullScreen"
+    /// To'liq ekrandagi ilova (film, o'yin, taqdimot) ustida island ko'rinmasin.
+    @Published var hideInFullScreen = UserDefaults.standard.object(forKey: hideInFullScreenKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(hideInFullScreen, forKey: Self.hideInFullScreenKey) }
+    }
     var showGuide: () -> Void = {}
     var showFeedback: () -> Void = {}
 
@@ -583,6 +619,7 @@ struct ProgressBar: View {
 struct IslandView: View {
     @ObservedObject var player: Player
     @ObservedObject var island: Island
+    @ObservedObject private var language = Language.shared // til almashsa matnlar darhol yangilanadi
 
     private static let morph = Animation.spring(response: 0.42, dampingFraction: 0.82)
     // Matn shakl kattalashgach chiqadi, yig'ilishda esa darhol yo'qoladi: harflar shakldan tashqarida qolmaydi.
@@ -743,7 +780,7 @@ struct IslandView: View {
                     control("forward.fill", 15) { player.next() }
                 }
                 HStack {
-                    IslandIconButton(symbol: "gearshape.fill", help: "Sozlamalar") { island.page = .settings }
+                    IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
                     Spacer()
                 }
             }
@@ -767,15 +804,15 @@ struct IslandView: View {
                     .background(.white.opacity(0.08),
                                 in: RoundedRectangle(cornerRadius: Island.coverRadius - 2, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Hech narsa qo'yilmagan")
+                    Text(L.nothingPlaying)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("Istalgan pleyerda musiqa qo'ying")
+                    Text(L.playSomething)
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.5))
                 }
                 Spacer()
-                IslandIconButton(symbol: "gearshape.fill", help: "Sozlamalar") { island.page = .settings }
+                IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
             }
             .frame(height: Island.idleTile)
             Spacer(minLength: 0)
@@ -803,7 +840,25 @@ struct IslandView: View {
 }
 
 final class HostingView<Content: View>: NSHostingView<Content> {
+    /// Sichqoncha shu view ustida siljiganda yoki undan chiqqanda chaqiriladi.
+    var onMouseMove: () -> Void = {}
+    private var moveArea: NSTrackingArea?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // .activeAlways: NowBar hech qachon faol ilova bo'lmaydi, hodisalar baribir kelishi kerak.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let moveArea { removeTrackingArea(moveArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                  owner: self)
+        addTrackingArea(area)
+        moveArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); onMouseMove() }
+    override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); onMouseMove() }
+    override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); onMouseMove() }
 }
 
 // MARK: - Updates
@@ -827,23 +882,26 @@ final class UpdateDriverDelegate: NSObject, SPUStandardUserDriverDelegate {
 // MARK: - App
 
 extension AppDelegate: SPUUpdaterDelegate {
-    /// Fonda yuklangan yangilanish odatda ilova yopilganda o'rnatiladi. NowBar doim ishlab turadi,
-    /// shuning uchun blokni saqlab, island bo'sh turgan payt o'zimiz o'rnatamiz.
+    /// Fonda yuklangan yangilanish jim o'rnatilmaydi: avval o'zgarishlar ko'rsatiladi, o'rnatish vaqtini foydalanuvchi tanlaydi.
     func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                  immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
-        pendingInstall = immediateInstallHandler
-        scheduleInstallIfIdle()
+        update.ready(item, install: immediateInstallHandler)
         return true
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private static let loginConfiguredKey = "loginItemConfigured"
+    static let loginConfiguredKey = "loginItemConfigured"
     private static let peekDuration: TimeInterval = 3
     /// Shuncha vaqt hech narsa qo'yilmasa island yashirinadi (qo'shiq almashish lahzasi hisobga olinmaydi).
     private static let emptyGrace: TimeInterval = 1.5
     /// Ilova qayta ochilganda (Finder, Spotlight) sozlamalar shuncha vaqt ko'rinib turadi.
     private static let settingsPeekDuration: TimeInterval = 8
+    private static let mouseEvents: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+    /// Kursor shuncha vaqt qimirlamasa kuzatuv taymeri o'chadi.
+    private static let mouseIdleDelay: TimeInterval = 0.5
+    /// Island yopilish animatsiyasi ko'rinib ulgursin.
+    private static let menuBarHideDelay: TimeInterval = 0.4
 
     private let player = Player()
     private let island = Island()
@@ -851,10 +909,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let updateDriverDelegate = UpdateDriverDelegate()
     private lazy var updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self,
                                                             userDriverDelegate: updateDriverDelegate)
-    /// Fonda yuklangan yangilanishni darhol o'rnatish bloki. Island yashirin bo'lganda chaqiriladi.
-    private var pendingInstall: (() -> Void)?
-    private var installWork: DispatchWorkItem?
+    private let update = UpdateController()
     private var panel: NSPanel!
+    private var desktopMarker: NSPanel!
+    private var hiddenInFullScreen = false
     private var screenFrame = NSRect.zero
     private var hovering = false
     private var peek: DispatchWorkItem?
@@ -863,30 +921,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var feedback = FeedbackController(player: player)
     private var lastTitle = ""
     private var mouseTimer: Timer?
+    private var globalMouseMonitor: Any?
+    private var localMouseMonitor: Any?
+    private var lastMouse = NSPoint.zero
+    private var lastMouseMove = Date.distantPast
+    /// Island to'liq ekranda menyu satri bilan birga vaqtincha ko'rsatilganmi.
+    private var shownWithMenuBar = false
+    private var menuBarHide: DispatchWorkItem?
     private var subscriptions = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if Installer.offerToMove() { return } // Applications'dagi nusxa ochilyapti
         _ = updater // Sparkle'ni ishga tushiradi (lazy)
 
         // Birinchi ishga tushishda o'zini login item qilib qo'yadi: built-in kabi doim fonda turadi.
-        // Keyin foydalanuvchi sozlamalardan o'chirsa, qayta yoqmaydi.
-        if !UserDefaults.standard.bool(forKey: Self.loginConfiguredKey) {
+        // Keyin foydalanuvchi sozlamalardan o'chirsa, qayta yoqmaydi. Vaqtinchalik joydan (DMG) ro'yxatga olinmaydi.
+        if !Installer.isTemporaryLocation, !UserDefaults.standard.bool(forKey: Self.loginConfiguredKey) {
             try? SMAppService.mainApp.register()
             UserDefaults.standard.set(true, forKey: Self.loginConfiguredKey)
         }
 
         island.checkForUpdates = { [weak self] in
+            guard let self else { return }
+            if self.update.isPending { return self.update.show(activate: true) } // allaqachon yuklangan
             NSApp.activate(ignoringOtherApps: true) // Sparkle oynasi boshqa oynalar ortida qolmasin
-            self?.updater.checkForUpdates(nil)
+            self.updater.checkForUpdates(nil)
         }
         island.autoUpdate = updater.updater.automaticallyDownloadsUpdates
         island.$autoUpdate
             .dropFirst()
             .sink { [weak self] in self?.updater.updater.automaticallyDownloadsUpdates = $0 }
-            .store(in: &subscriptions)
-        island.$visible
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.scheduleInstallIfIdle() }
             .store(in: &subscriptions)
         island.showGuide = { [weak self] in self?.welcome.show() }
         island.showFeedback = { [weak self] in self?.feedback.show() }
@@ -908,7 +972,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in self?.layoutPanel() }
 
         player.start()
-        mouseTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.trackMouse() }
+        startMouseTracking()
 
         if !WelcomeController.wasShown { welcome.show() }
     }
@@ -916,6 +980,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// NowBar ishlab turganda uni qayta ochish (Applications, Spotlight): sozlamalar island'da ochiladi.
     /// Menu bar belgisi yo'q, shuning uchun bu sozlamalarga ikkinchi yo'l.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard panel != nil else { return false } // hali "Ko'chirilsinmi?" oynasi ochiq
         showTemporarily(page: .settings, for: Self.settingsPeekDuration)
         return false
     }
@@ -924,28 +989,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         player.stop()
     }
 
-    // MARK: Auto update
-
-    /// Island yashirin (hech narsa qo'yilmagan) bo'lib 3 soniya tursa, yangilanishni o'rnatib qayta ishga tushadi.
-    /// Musiqa chalayotganda yoki island ochiq bo'lsa kutadi, shunda foydalanuvchi uzilishni sezmaydi.
-    private func scheduleInstallIfIdle() {
-        installWork?.cancel()
-        guard pendingInstall != nil, !island.visible else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.island.visible, let install = self.pendingInstall else { return }
-            self.pendingInstall = nil
-            install()
-        }
-        installWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
-    }
-
     // MARK: Panel
 
     private func buildPanel() {
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
+        island.$hideInFullScreen
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateFullScreenVisibility() }
+            .store(in: &subscriptions)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.updateFullScreenVisibility() }
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.backgroundColor = .clear
@@ -953,10 +1009,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
 
+        desktopMarker = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
+                                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        desktopMarker.collectionBehavior = [.canJoinAllSpaces, .fullScreenNone, .stationary, .ignoresCycle]
+        desktopMarker.hidesOnDeactivate = false
+        desktopMarker.backgroundColor = .clear
+        desktopMarker.isOpaque = false
+        desktopMarker.ignoresMouseEvents = true
+        desktopMarker.orderFrontRegardless()
+
         let host = HostingView(rootView: IslandView(player: player, island: island))
         host.sizingOptions = []
+        host.onMouseMove = { [weak self] in self?.wakeMouseTracking() }
         panel.contentView = host
         panel.orderFrontRegardless()
+    }
+
+    /// Island ekranida hozir to'liq ekrandagi ilova turibdimi: belgi oynasi faqat oddiy Space'larda bo'ladi.
+    private var isFullScreen: Bool { !desktopMarker.isOnActiveSpace }
+
+    /// Panel barcha Space'larda turadi (macOS uni to'liq ekranga keyin qo'shmaydi), yashirish esa shaffoflik bilan.
+    private func updateFullScreenVisibility() {
+        let hidden = island.hideInFullScreen && isFullScreen && !shownWithMenuBar
+        guard hidden != hiddenInFullScreen else { return }
+        hiddenInFullScreen = hidden
+        panel.animator().alphaValue = hidden ? 0 : 1
+        trackMouse() // yashirin panel sichqonchani ushlab qolmasin
+    }
+
+    /// Menyu satri oynasi hozir island ekranida ko'rinyaptimi. Oyna joyini o'qish uchun ruxsat kerak emas.
+    private var isMenuBarOpen: Bool {
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        // Quartz koordinatalari asosiy ekranning yuqori chap burchagidan pastga qarab o'sadi.
+        let top = (NSScreen.screens.first?.frame.maxY ?? 0) - screenFrame.maxY
+        return windows.contains { window in
+            guard window[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.mainMenuWindow)),
+                  let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds) else { return false }
+            return abs(frame.minX - screenFrame.minX) < 1 && frame.maxY > top + frame.height / 2 && frame.minY <= top
+        }
     }
 
     /// Notch bor ekranni afzal ko'radi, yo'q bo'lsa asosiy ekran.
@@ -976,6 +1067,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let size = NSSize(width: Island.expandedWidth + 80, height: island.notch.height + Island.maxBody + 50)
         panel.setFrame(NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
                               width: size.width, height: size.height), display: true)
+        desktopMarker.setFrameOrigin(NSPoint(x: screenFrame.midX, y: screenFrame.midY))
     }
 
     // MARK: State
@@ -1036,17 +1128,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         syncVisible()
     }
 
+    /// Kursor tinch turganda hech narsa ishlamaydi: birinchi harakat hodisasi 20 Hz taymerni uyg'otadi,
+    /// kursor to'xtagach taymer o'chadi. Har bir hodisani alohida hisoblash qimmat (sekundiga 100+ marta keladi),
+    /// shuning uchun taymer ishlayotganda global monitor olib turiladi.
+    /// Sichqoncha hodisalari uchun macOS'dan ruxsat so'ralmaydi (klaviaturadan farqli).
+    private func startMouseTracking() {
+        // Global monitor o'z oynalarimiz ustidagi hodisani bermaydi: ular uchun lokal monitor va HostingView.
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.mouseEvents) { [weak self] event in
+            self?.wakeMouseTracking()
+            return event
+        }
+        // Island o'lchami o'zgarsa kursor qimirlamasa ham uning ichida yoki tashqarisida qolishi mumkin.
+        island.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.trackMouse() }
+            .store(in: &subscriptions)
+        waitForMouse()
+    }
+
+    private func waitForMouse() {
+        mouseTimer?.invalidate()
+        mouseTimer = nil
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: Self.mouseEvents) { [weak self] _ in
+            self?.wakeMouseTracking()
+        }
+    }
+
+    private func wakeMouseTracking() {
+        guard mouseTimer == nil else { return }
+        if let globalMouseMonitor { NSEvent.removeMonitor(globalMouseMonitor) }
+        globalMouseMonitor = nil
+        lastMouse = NSEvent.mouseLocation
+        lastMouseMove = Date()
+        trackMouse()
+        mouseTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let mouse = NSEvent.mouseLocation
+            if mouse != self.lastMouse {
+                self.lastMouse = mouse
+                self.lastMouseMove = Date()
+                self.trackMouse()
+            } else if Date().timeIntervalSince(self.lastMouseMove) > Self.mouseIdleDelay {
+                self.waitForMouse()
+            }
+        }
+    }
+
     private func trackMouse() {
         let size = island.currentSize
         var rect = NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
                           width: size.width, height: size.height + 1)
         if island.expanded { rect = rect.insetBy(dx: -6, dy: -6) }
 
-        let inside = rect.contains(NSEvent.mouseLocation)
-        guard inside != hovering else { return }
-        hovering = inside
-        peek?.cancel()
-        setExpanded(inside)
+        let mouse = NSEvent.mouseLocation
+        followMenuBar(mouse)
+        let inside = !hiddenInFullScreen && rect.contains(mouse)
+        if inside != hovering {
+            hovering = inside
+            peek?.cancel()
+            setExpanded(inside)
+        }
+    }
+
+    /// To'liq ekranda menyu satri ochilsa, yashirilgan island ham u bilan birga chiqadi va kursor menyu satridan
+    /// (yoki ochiq island'dan) ketgach yashirinadi.
+    private func followMenuBar(_ mouse: NSPoint) {
+        guard island.hideInFullScreen else { return }
+        let overMenuBar = mouse.x >= screenFrame.minX && mouse.x <= screenFrame.maxX
+            && mouse.y <= screenFrame.maxY && mouse.y >= screenFrame.maxY - island.notch.height
+        if !shownWithMenuBar {
+            guard hiddenInFullScreen, overMenuBar,
+                  mouse.y >= screenFrame.maxY - 2 || isMenuBarOpen else { return }
+            shownWithMenuBar = true
+            updateFullScreenVisibility()
+        } else if hovering || overMenuBar {
+            menuBarHide?.cancel()
+            menuBarHide = nil
+        } else if menuBarHide == nil {
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.menuBarHide = nil
+                self.shownWithMenuBar = false
+                self.updateFullScreenVisibility()
+            }
+            menuBarHide = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuBarHideDelay, execute: work)
+        }
     }
 }
 

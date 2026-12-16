@@ -25,8 +25,14 @@ ditto -c -k --keepParent build/NowBar.app "$DIST/updates/NowBar-$VERSION.zip"
 # dmgbuild: pip3 install --user dmgbuild (Finder'ni boshqarmaydi, .DS_Store'ni o'zi yozadi).
 python3 -m dmgbuild -s scripts/dmg-settings.py -D app=build/NowBar.app "NowBar" "$DIST/NowBar.dmg" >/dev/null 2>&1
 
+# Reliz izohi CHANGELOG.md dagi "## $VERSION" bo'limidan olinadi.
+NOTES=$(awk -v v="## $VERSION" '$0 == v {f=1; next} /^## / {f=0} f' CHANGELOG.md)
+[ -n "$NOTES" ] || { echo "CHANGELOG.md da '## $VERSION' bo'limi yo'q."; exit 1; }
+# Zip bilan bir xil nomli .txt appcast ichiga tushadi: ilova uni o'rnatishdan oldin ko'rsatadi.
+echo "$NOTES" > "$DIST/updates/NowBar-$VERSION.txt"
+
 rm -f site/appcast.xml # faqat oxirgi versiya yozilsin
-vendor/sparkle/bin/generate_appcast --account nowbar \
+vendor/sparkle/bin/generate_appcast --account nowbar --embed-release-notes \
     --download-url-prefix "https://github.com/$REPO/releases/download/v$VERSION/" \
     -o site/appcast.xml "$DIST/updates"
 
@@ -41,9 +47,6 @@ git tag "v$VERSION"
 git push -q origin main --tags
 
 # Avval fayllar, keyin sayt: appcast yangi zip'ga ishora qilganda zip allaqachon turgan bo'lishi kerak.
-# Reliz izohi CHANGELOG.md dagi "## $VERSION" bo'limidan olinadi.
-NOTES=$(awk -v v="## $VERSION" '$0 == v {f=1; next} /^## / {f=0} f' CHANGELOG.md)
-[ -n "$NOTES" ] || { echo "CHANGELOG.md da '## $VERSION' bo'limi yo'q."; exit 1; }
 gh release create "v$VERSION" -R "$REPO" --title "NowBar $VERSION" --notes "$NOTES" \
     "$DIST/updates/NowBar-$VERSION.zip" "$DIST/NowBar.dmg"
 ./scripts/update-cask.sh "$VERSION" "$DIST/NowBar.dmg"

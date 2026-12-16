@@ -21,6 +21,7 @@ final class FeedbackController {
     }
 
     /// Xatoni topish uchun kerakli minimum. Qo'shiq nomlari yuborilmaydi.
+    /// Tarjima qilinmaydi: oynada aynan yuboriladigan matn ko'rinadi va uni ishlab chiquvchi o'qiydi.
     private func diagnostics() -> [(String, String)] {
         var model = [CChar](repeating: 0, count: 64)
         var size = model.count
@@ -50,6 +51,7 @@ struct FeedbackView: View {
     private enum Kind: String, CaseIterable { case bug, idea, other }
     private enum SendState: Equatable { case idle, sending, sent, failed(String) }
 
+    @ObservedObject private var language = Language.shared
     @State private var kind = Kind.bug
     @State private var message = ""
     @State private var contact = ""
@@ -63,16 +65,16 @@ struct FeedbackView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Fikr bildirish").font(.system(size: 20, weight: .bold))
-                Text("Xato, taklif yoki istalgan fikr - to'g'ridan-to'g'ri NowBar ishlab chiquvchisiga boradi.")
+                Text(L.feedback).font(.system(size: 20, weight: .bold))
+                Text(L.feedbackText)
                     .font(.system(size: 12.5)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Picker("", selection: $kind) {
-                Text("Xato").tag(Kind.bug)
-                Text("Taklif").tag(Kind.idea)
-                Text("Boshqa").tag(Kind.other)
+                Text(L.bug).tag(Kind.bug)
+                Text(L.idea).tag(Kind.idea)
+                Text(L.other).tag(Kind.other)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -93,11 +95,11 @@ struct FeedbackView: View {
             .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.08)))
 
-            TextField("Aloqa uchun: Telegram yoki email (ixtiyoriy)", text: $contact)
+            TextField(L.contact, text: $contact)
                 .textFieldStyle(.roundedBorder)
 
             VStack(alignment: .leading, spacing: 8) {
-                Toggle("Texnik ma'lumot qo'shilsin (xatoni tezroq topishga yordam beradi)", isOn: $includeDiagnostics)
+                Toggle(L.includeDiagnostics, isOn: $includeDiagnostics)
                     .font(.system(size: 12.5))
                 if includeDiagnostics {
                     Text(diagnostics.map { "\($0.0): \($0.1)" }.joined(separator: "\n"))
@@ -115,9 +117,9 @@ struct FeedbackView: View {
             HStack(spacing: 10) {
                 status
                 Spacer()
-                Button("Bekor qilish", action: onClose)
+                Button(L.cancel, action: onClose)
                     .keyboardShortcut(.cancelAction)
-                Button(state == .sending ? "Yuborilmoqda..." : "Yuborish", action: send)
+                Button(state == .sending ? L.sending : L.send, action: send)
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .disabled(!canSend)
@@ -129,16 +131,16 @@ struct FeedbackView: View {
 
     private var placeholder: String {
         switch kind {
-        case .bug: return "Nima bo'ldi va qachon? Masalan: Yandex Music'da qo'shiq nomi chiqmayapti."
-        case .idea: return "Nima qo'shilsa yoki o'zgarsa yaxshi bo'lardi?"
-        case .other: return "Fikringizni yozing..."
+        case .bug: return L.bugHint
+        case .idea: return L.ideaHint
+        case .other: return L.otherHint
         }
     }
 
     @ViewBuilder private var status: some View {
         switch state {
         case .sent:
-            Label("Rahmat! Xabaringiz yetkazildi", systemImage: "checkmark.circle.fill")
+            Label(L.sent, systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green).font(.system(size: 12.5, weight: .medium))
         case .failed(let error):
             Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -163,18 +165,18 @@ struct FeedbackView: View {
 
         Task { @MainActor in
             do {
-                let (data, response) = try await URLSession.shared.data(for: request)
+                let (_, response) = try await URLSession.shared.data(for: request)
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                 if code == 201 {
                     state = .sent
                     try? await Task.sleep(for: .seconds(1.6))
                     onClose()
                 } else {
-                    let error = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-                    state = .failed(error ?? "Yuborib bo'lmadi (\(code))")
+                    // Server xatoni faqat o'zbekcha yozadi, shuning uchun matn javob kodidan tanlanadi.
+                    state = .failed(code == 429 ? L.tooManyMessages : L.sendFailed(code))
                 }
             } catch {
-                state = .failed("Internet bilan muammo. Qayta urinib ko'ring.")
+                state = .failed(L.offline)
             }
         }
     }
@@ -191,6 +193,7 @@ enum AppWindow {
         window.titleVisibility = .hidden
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        window.acceptsMouseMovedEvents = true // island hover'i o'z oynalarimiz ustida ham ishlasin
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(white: 0.08, alpha: 1)
         window.contentView = NSHostingView(rootView: content(onClose))
