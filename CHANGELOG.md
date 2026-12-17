@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.0
 
 - Lower battery use: the cursor is only checked while it moves, so NowBar no longer wakes the CPU when the mouse is still.
 - The island hides over full-screen apps (movies, games, presentations) and comes back together with the menu bar. Can be turned off in settings.
