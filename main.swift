@@ -402,10 +402,10 @@ final class Island: ObservableObject {
     static let eqWidth: CGFloat = 19.5
     static let eqSmallScale: CGFloat = 0.8
 
-    // Pleyer: muqova qatori, rowGap, progress, 8, tugmalar, 8, ovoz.
+    // Pleyer: muqova qatori, rowGap, progress (yoki ovoz), 8, tugmalar.
     static let rowGap: CGFloat = 12
     static let progressHeight: CGFloat = 12
-    static let expandedBody = topGap + coverBig + rowGap + progressHeight + 8 + control + 8 + progressHeight + bottomGap
+    static let expandedBody = topGap + coverBig + rowGap + progressHeight + 8 + control + bottomGap
     // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), 10, amallar.
     static let settingsRows: CGFloat = 5
     static let settingsBody = topGap + control + 10 + settingsRows * control + (settingsRows - 1) * 6
@@ -666,6 +666,11 @@ struct IslandView: View {
     @ObservedObject private var language = Language.shared // til almashsa matnlar darhol yangilanadi
     /// Progress surilayotgan joy (0...1): vaqt yozuvlari shunga qarab ko'rsatiladi.
     @State private var scrub: Double?
+    /// 🔊 bosilganda progress qatori o'rnida ovoz qatori turadi (bir vaqtda bitta yo'lak).
+    @State private var showVolume = false
+    /// Ovoz qatori bilan har ishlaganda oshadi: tinch qolsa bir necha soniyadan keyin progress qaytadi.
+    @State private var volumeTouch = 0
+    private static let rowSwap = Animation.spring(response: 0.35, dampingFraction: 0.85)
 
     private static let morph = Animation.spring(response: 0.42, dampingFraction: 0.82)
     // Matn shakl kattalashgach chiqadi, yig'ilishda esa darhol yo'qoladi: harflar shakldan tashqarida qolmaydi.
@@ -772,7 +777,7 @@ struct IslandView: View {
         }
     }
 
-    // Balandliklar Island.expandedBody formulasiga 1:1 mos: notch, topGap, muqova qatori, 14, progress, 10, tugmalar, 8, ovoz, bottomGap.
+    // Balandliklar Island.expandedBody formulasiga 1:1 mos: notch, topGap, muqova qatori, 14, progress (yoki ovoz), 10, tugmalar, bottomGap.
     private var expandedContent: some View {
         let t = player.display
         return VStack(spacing: 0) {
@@ -801,58 +806,75 @@ struct IslandView: View {
 
             Color.clear.frame(height: Island.rowGap)
 
-            TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-                let dur = max(t.duration, 1)
-                let pos = scrub.map { $0 * dur } ?? player.position(at: ctx.date)
-                HStack(spacing: 10) {
-                    Text(time(pos)).frame(width: 30, alignment: .leading)
-                    ProgressBar(fraction: pos / dur, color: player.accent, onDrag: { scrub = $0 }) { f in
-                        player.seek(to: f * dur)
-                        scrub = nil
-                    }
-                    Text("-" + time(dur - pos)).frame(width: 34, alignment: .trailing)
+            ZStack {
+                if showVolume {
+                    VolumeRow(island: island, accent: player.accent) { volumeTouch += 1 }
+                        .transition(.blurReplace)
+                } else {
+                    progressRow(t).transition(.blurReplace)
                 }
-                .font(.system(size: 10, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.55))
-                // Jonli efirda (radio, YouTube live) davomiylik 0 bo'ladi: progress ma'nosiz, yashiriladi.
-                .opacity(t.duration > 0 ? 1 : 0)
             }
             .frame(height: Island.progressHeight)
+            .task(id: volumeTouch) {
+                guard showVolume else { return }
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                withAnimation(Self.rowSwap) { showVolume = false }
+            }
+            .onChange(of: island.expanded) { _, expanded in if !expanded { showVolume = false } }
 
             Color.clear.frame(height: 8)
 
             ZStack {
-                // O'yin tugmalari aniq o'rtada, ⚙ chap chetda (o'ng chet bo'sh - simmetriya).
-                HStack(spacing: 30) {
+                // O'yin tugmalari aniq o'rtada: ⚙ chap chetda, 🔊 o'ng chetda (simmetriya).
+                // Aralash va takrorlash faqat pleyer ularni bildirsa (Apple Music); Spotify bermaydi.
+                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? 20 : 30) {
+                    if t.shuffleMode != 0 {
+                        mode("shuffle", on: t.shuffleMode != 1, help: L.shuffle) { player.toggleShuffle() }
+                    }
                     control("backward.fill", 15) { player.previous() }
                     control(t.isPlaying ? "pause.fill" : "play.fill", 21) { player.togglePlay() }
                     control("forward.fill", 15) { player.next() }
+                    if t.repeatMode != 0 {
+                        mode(t.repeatMode == 2 ? "repeat.1" : "repeat", on: t.repeatMode != 1, help: L.repeatMode) {
+                            player.cycleRepeat()
+                        }
+                    }
                 }
-                // Aralash va takrorlash faqat pleyer ularni bildirsa (Apple Music); Spotify bermaydi.
-                HStack(spacing: 6) {
+                HStack {
                     IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
                     Spacer()
-                    if t.shuffleMode != 0 {
-                        IslandIconButton(symbol: "shuffle", help: L.shuffle,
-                                         highlight: t.shuffleMode != 1 ? player.accent : nil) { player.toggleShuffle() }
-                    }
-                    if t.repeatMode != 0 {
-                        IslandIconButton(symbol: t.repeatMode == 2 ? "repeat.1" : "repeat", help: L.repeatMode,
-                                         highlight: t.repeatMode != 1 ? player.accent : nil) { player.cycleRepeat() }
+                    VolumeButton(active: showVolume, accent: player.accent) {
+                        withAnimation(Self.rowSwap) { showVolume.toggle() }
+                        volumeTouch += 1
                     }
                 }
             }
             .frame(height: Island.control)
 
-            Color.clear.frame(height: 8)
-
-            VolumeRow(island: island, accent: player.accent)
-                .frame(height: Island.progressHeight)
-
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Island.pad)
         .frame(width: island.expandedSize.width, height: island.expandedSize.height)
+    }
+
+    private func progressRow(_ t: Track) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
+            let dur = max(t.duration, 1)
+            let pos = scrub.map { $0 * dur } ?? player.position(at: ctx.date)
+            HStack(spacing: 10) {
+                Text(time(pos)).frame(width: 30, alignment: .leading)
+                ProgressBar(fraction: pos / dur, color: player.accent, onDrag: { scrub = $0 }) { f in
+                    player.seek(to: f * dur)
+                    scrub = nil
+                }
+                Text("-" + time(dur - pos)).frame(width: 34, alignment: .trailing)
+            }
+            .font(.system(size: 10, weight: .medium).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.55))
+            // Jonli efirda (radio, YouTube live) davomiylik 0 bo'ladi: progress ma'nosiz, yashiriladi.
+            .opacity(t.duration > 0 ? 1 : 0)
+        }
     }
 
     /// Hech narsa qo'yilmaganda (faqat hover'da ko'rinadi): ishora va sozlamalarga yo'l.
@@ -896,23 +918,52 @@ struct IslandView: View {
         .buttonStyle(PressStyle())
     }
 
+    /// Aralash / takrorlash: o'yin tugmalari yonida kichik belgi, yoqilganda aksent rangda.
+    private func mode(_ symbol: String, on: Bool, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(on ? player.accent : .white.opacity(0.45))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 22, height: Island.control)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .help(help)
+        .animation(.easeOut(duration: 0.2), value: on)
+    }
+
     private func time(_ s: Double) -> String {
         let v = Int(max(0, s))
         return String(format: "%d:%02d", v / 60, v % 60)
     }
 }
 
-/// Ovoz qatori progress qatori bilan bir xil o'lchamda: chapda ovozsiz tugmasi, o'rtada slayder, o'ngda qurilma tanlash.
-/// Qurilma ovozini Mac boshqara olmasa (HDMI), slayder o'rnida qurilma nomi turadi.
+/// ⚙ ga simmetrik 🔊 tugmasi: belgisi ovoz darajasini ko'rsatadi, ovoz qatori ochiq bo'lsa aksent rangda.
+struct VolumeButton: View {
+    var active: Bool
+    var accent: Color
+    var action: () -> Void
+    @ObservedObject private var audio = AudioOutput.shared
+
+    var body: some View {
+        IslandIconButton(symbol: audio.symbol, help: L.volume, highlight: active ? accent : nil, action: action)
+    }
+}
+
+/// Ovoz qatori progress qatori o'rnida, u bilan bir xil o'lchamda: chapda ovozsiz tugmasi, o'rtada slayder,
+/// o'ngda qurilma tanlash. Qurilma ovozini Mac boshqara olmasa (HDMI), slayder o'rnida qurilma nomi turadi.
 struct VolumeRow: View {
     @ObservedObject var island: Island
     var accent: Color
+    /// Har bir harakatda: ovoz qatori ochiq turish vaqti yangidan boshlanadi.
+    var onInteract: () -> Void
     @ObservedObject private var audio = AudioOutput.shared
 
     var body: some View {
         HStack(spacing: 10) {
-            Button { audio.setMuted(!audio.muted) } label: {
-                Image(systemName: speakerSymbol)
+            Button { audio.setMuted(!audio.muted); onInteract() } label: {
+                Image(systemName: audio.symbol)
                     .font(.system(size: 10, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 30, alignment: .leading)
@@ -924,7 +975,7 @@ struct VolumeRow: View {
 
             if audio.canSetVolume {
                 ProgressBar(fraction: audio.muted ? 0 : Double(audio.volume), color: accent,
-                            onDrag: { audio.setVolume(Float($0)) })
+                            onDrag: { audio.setVolume(Float($0)); onInteract() })
             } else {
                 Text(audio.devices.first { $0.id == audio.current }?.name ?? "")
                     .font(.system(size: 10, weight: .medium))
@@ -945,16 +996,6 @@ struct VolumeRow: View {
         .foregroundStyle(.white.opacity(0.55))
     }
 
-    private var speakerSymbol: String {
-        let level = audio.muted ? 0 : audio.volume
-        switch level {
-        case 0: return "speaker.slash.fill"
-        case ..<0.34: return "speaker.wave.1.fill"
-        case ..<0.67: return "speaker.wave.2.fill"
-        default: return "speaker.wave.3.fill"
-        }
-    }
-
     /// Tizim menyusi kursor yonida ochiladi. popUp menyu yopilguncha qaytmaydi: shu vaqt island ochiq turadi.
     private func chooseDevice() {
         let menu = NSMenu()
@@ -968,6 +1009,7 @@ struct VolumeRow: View {
         island.holding = true
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         island.holding = false
+        onInteract()
         _ = actions // menyu ochiq turganda amallar xotirada qolsin
     }
 }

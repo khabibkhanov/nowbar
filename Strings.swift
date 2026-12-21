@@ -46,6 +46,7 @@ enum L {
     }
     static var shuffle: String { t("Aralash", "Перемешать", "Shuffle") }
     static var repeatMode: String { t("Takrorlash", "Повтор", "Repeat") }
+    static var volume: String { t("Ovoz", "Громкость", "Volume") }
     static var mute: String { t("Ovozni o'chirish", "Выключить звук", "Mute") }
     static var output: String { t("Ovoz chiqishi", "Вывод звука", "Sound output") }
 

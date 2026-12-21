@@ -43,6 +43,16 @@ final class AudioOutput: ObservableObject {
         reloadCurrent()
     }
 
+    /// Ovoz darajasiga mos belgi (ovozsiz rejimda chizilgan karnay).
+    var symbol: String {
+        switch muted ? 0 : volume {
+        case 0: return "speaker.slash.fill"
+        case ..<0.34: return "speaker.wave.1.fill"
+        case ..<0.67: return "speaker.wave.2.fill"
+        default: return "speaker.wave.3.fill"
+        }
+    }
+
     // MARK: Commands
 
     func setVolume(_ value: Float) {
