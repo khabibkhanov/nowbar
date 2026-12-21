@@ -621,6 +621,8 @@ struct ProgressBar: View {
     var onDrag: (Double) -> Void = { _ in }
     /// Qo'yib yuborilganda bir marta (seek: pleyerlar uzluksiz surishni qo'llamaydi).
     var onEnd: (Double) -> Void = { _ in }
+    /// Qiymat sakrab o'zgarsa (ovoz), yo'lak unga silliq yetib boradi. Progress har 0.25 s'da yangilanadi, unga kerak emas.
+    var smooth = false
     @State private var hovering = false
     /// Surilayotgan joy: pleyer javobini kutmay, yo'lak barmoq ortidan yuradi.
     @State private var dragged: Double?
@@ -634,6 +636,8 @@ struct ProgressBar: View {
                 Capsule()
                     .fill(LinearGradient(colors: [color.opacity(0.55), color], startPoint: .leading, endPoint: .trailing))
                     .frame(width: max(0, g.size.width * min(max(dragged ?? self.fraction, 0), 1)))
+                    // Tashqaridan kelgan o'zgarish (klaviaturadagi ovoz tugmalari) sakramasdan suriladi.
+                    .animation(smooth && dragged == nil ? .easeOut(duration: 0.18) : nil, value: self.fraction)
                     .shadow(color: color.opacity(0.6), radius: active ? 6 : 3)
             }
             .frame(height: active ? 7 : 4)
@@ -817,7 +821,8 @@ struct IslandView: View {
             .frame(height: Island.progressHeight)
             .task(id: volumeTouch) {
                 guard showVolume else { return }
-                try? await Task.sleep(for: .seconds(3))
+                // Slayder bosib turilgan bo'lsa (kursor qimirlamasa ham) yopilmaydi.
+                repeat { try? await Task.sleep(for: .seconds(3)) } while !Task.isCancelled && NSEvent.pressedMouseButtons & 1 != 0
                 guard !Task.isCancelled else { return }
                 withAnimation(Self.rowSwap) { showVolume = false }
             }
@@ -975,7 +980,7 @@ struct VolumeRow: View {
 
             if audio.canSetVolume {
                 ProgressBar(fraction: audio.muted ? 0 : Double(audio.volume), color: accent,
-                            onDrag: { audio.setVolume(Float($0)); onInteract() })
+                            onDrag: { audio.setVolume(Float($0)); onInteract() }, smooth: true)
             } else {
                 Text(audio.devices.first { $0.id == audio.current }?.name ?? "")
                     .font(.system(size: 10, weight: .medium))

@@ -1,6 +1,7 @@
 import AudioToolbox
 import CoreAudio
 import Foundation
+import os
 
 /// Tizimning ovoz chiqish qurilmasi: ovoz balandligi, ovozsiz rejim va qurilmani almashtirish (ochiq CoreAudio).
 /// Taymer yo'q: o'zgarishlar CoreAudio tinglovchilari orqali keladi (klaviaturadagi ovoz tugmalari ham).
@@ -34,6 +35,13 @@ final class AudioOutput: ObservableObject {
     private lazy var levelListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadLevel() }
     /// Tinglovchi qo'yilgan qurilma (almashganda eskisidan olib tashlanadi).
     private var observed = AudioDeviceID(kAudioObjectUnknown)
+    /// Bluetooth qurilmada ovozni yozish sekin: slayder surilganda main thread qotmasligi uchun yozuv alohida
+    /// navbatda, oraliq qiymatlar tashlab yuboriladi (faqat oxirgisi yoziladi).
+    private let writer = DispatchQueue(label: "uz.khabibkhanov.nowbar.volume", qos: .userInteractive)
+    private let pendingVolume = OSAllocatedUnfairLock<(device: AudioDeviceID, level: Float)?>(initialState: nil)
+    /// O'zimiz yozgan qiymatlarning qaytgan aks-sadosi slayderni orqaga tortmasin.
+    private var lastWrite = Date.distantPast
+    private static let echoWindow: TimeInterval = 0.4
 
     private init() {
         var devicesAddress = Self.devicesAddress, defaultAddress = Self.defaultAddress
@@ -57,10 +65,22 @@ final class AudioOutput: ObservableObject {
 
     func setVolume(_ value: Float) {
         guard canSetVolume else { return }
-        var level = min(max(value, 0), 1)
-        var address = Self.volumeAddress
-        AudioObjectSetPropertyData(current, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &level)
+        let level = min(max(value, 0), 1)
         volume = level
+        lastWrite = Date()
+        let idle = pendingVolume.withLock { pending in
+            defer { pending = (current, level) }
+            return pending == nil
+        }
+        if idle {
+            writer.async { [pendingVolume] in
+                while let next = pendingVolume.withLock({ pending in defer { pending = nil }; return pending }) {
+                    var level = next.level
+                    var address = Self.volumeAddress
+                    AudioObjectSetPropertyData(next.device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &level)
+                }
+            }
+        }
         // Slayder surilsa ovoz ham qaytsin (tizimdagi kabi).
         if muted, level > 0 { setMuted(false) }
     }
@@ -106,7 +126,8 @@ final class AudioOutput: ObservableObject {
     }
 
     private func reloadLevel() {
-        volume = Self.read(current, Self.volumeAddress, Float32(0))
+        let level = Self.read(current, Self.volumeAddress, Float32(0))
+        if Date().timeIntervalSince(lastWrite) > Self.echoWindow, level != volume { volume = level }
         muted = Self.read(current, Self.muteAddress, UInt32(0)) != 0
     }
 
