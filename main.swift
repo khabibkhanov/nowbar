@@ -724,6 +724,8 @@ struct IslandView: View {
         .onChange(of: island.expanded) { _, expanded in
             if !expanded { showVolume = false; scrub = nil }
         }
+        // Progress surilayotganda qator almashsa, surish oxiri kelmaydi: qolib ketgan joy progressni qotirmasin.
+        .onChange(of: showVolume) { scrub = nil }
         .onChange(of: island.volumeNudge) {
             if !showVolume { withAnimation(Self.rowSwap) { showVolume = true } }
             volumeTouch += 1
@@ -874,6 +876,7 @@ struct IslandView: View {
                 Text(time(pos)).frame(width: 30, alignment: .leading)
                 ProgressBar(fraction: pos / dur, color: player.accent, onDrag: { scrub = $0 }) { f in
                     player.seek(to: f * dur)
+                    scrub = nil
                 }
                 Text("-" + time(dur - pos)).frame(width: 34, alignment: .trailing)
             }
@@ -981,7 +984,8 @@ struct VolumeRow: View {
             .help(L.mute)
 
             if audio.canSetVolume {
-                ProgressBar(fraction: audio.muted ? 0 : Double(audio.volume), color: accent,
+                // Oq rangda: rangli progress bilan adashtirilmasin.
+                ProgressBar(fraction: audio.muted ? 0 : Double(audio.volume), color: .white,
                             onDrag: { f in
                                 guard let f else { return }
                                 audio.setVolume(Float(f))
@@ -1117,6 +1121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
     private var scrollMonitor: Any?
+    /// HUD ochilgandagi kursor joyi: kursor qimirlamaguncha island ostida qolgani hover hisoblanmaydi,
+    /// aks holda HUD yopilmay qolardi.
+    private var volumePeekMouse: NSPoint?
     /// Klaviaturadan ovoz o'zgarganda island shuncha vaqt ochiq turadi.
     private static let volumePeekDuration: TimeInterval = 1.5
     private var lastMouse = NSPoint.zero
@@ -1327,6 +1334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setExpanded(_ value: Bool) {
         if island.expanded != value { island.expanded = value }
         if !value, island.page != .player { island.page = .player }
+        if !value { volumePeekMouse = nil }
         panel.ignoresMouseEvents = !value
         syncVisible()
     }
@@ -1348,10 +1356,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AudioOutput.shared.changedOutside
             .receive(on: RunLoop.main)
             .sink { [weak self] in
-                guard let self, self.island.hasTrack, !self.hiddenInFullScreen else { return }
-                if !self.island.expanded { self.showTemporarily(page: .player, for: Self.volumePeekDuration) }
-                else if self.island.page != .player { return }
-                else if !self.hovering { self.showTemporarily(page: .player, for: Self.volumePeekDuration) }
+                // Faqat yopiq island uchun HUD. Ochiq island'da progress joyida qoladi, 🔊 belgisi darajani ko'rsatadi:
+                // aks holda har tugma bosilganda progress harakatsiz ovoz yo'lagiga almashib, "qotgandek" ko'rinardi.
+                guard let self, self.island.hasTrack, !self.island.expanded, !self.hiddenInFullScreen else { return }
+                self.volumePeekMouse = NSEvent.mouseLocation
+                self.showTemporarily(page: .player, for: Self.volumePeekDuration)
                 self.island.volumeNudge += 1
             }
             .store(in: &subscriptions)
@@ -1412,6 +1421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if island.expanded { rect = rect.insetBy(dx: -6, dy: -6) }
 
         let mouse = NSEvent.mouseLocation
+        if let peek = volumePeekMouse {
+            guard mouse != peek else { return }
+            volumePeekMouse = nil
+        }
         followMenuBar(mouse)
         var inside = !hiddenInFullScreen && rect.contains(mouse)
         // Slayder surilayotganda yoki qurilma menyusi ochiq turganda kursor chetga chiqsa ham island yopilmaydi.

@@ -35,7 +35,11 @@ final class AudioOutput: ObservableObject {
     private let queue = DispatchQueue.main
     private lazy var devicesListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadDevices() }
     private lazy var defaultListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadCurrent() }
-    private lazy var levelListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadLevel(notify: true) }
+    /// Ovoz/mute o'zgarishlari alohida navbatda o'qiladi (Bluetooth qurilmada o'qish ham sekin bo'lishi mumkin),
+    /// natija main'da e'lon qilinadi: klaviatura tugmasi bosilganda island qotmaydi.
+    private let reader = DispatchQueue(label: "uz.khabibkhanov.nowbar.volume-read", qos: .userInitiated)
+    private let readDevice = OSAllocatedUnfairLock(initialState: AudioDeviceID(kAudioObjectUnknown))
+    private lazy var levelListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.readLevelInBackground() }
     /// Tinglovchi qo'yilgan qurilma (almashganda eskisidan olib tashlanadi).
     private var observed = AudioDeviceID(kAudioObjectUnknown)
     /// Bluetooth qurilmada ovozni yozish sekin: slayder surilganda main thread qotmasligi uchun yozuv alohida
@@ -45,6 +49,8 @@ final class AudioOutput: ObservableObject {
     /// O'zimiz yozgan qiymatlarning qaytgan aks-sadosi slayderni orqaga tortmasin.
     private var lastWrite = Date.distantPast
     private static let echoWindow: TimeInterval = 0.4
+    /// Aks-sado oynasida e'tiborsiz qolgan tashqi o'zgarish yo'qolmasin: oyna tugagach bir marta qayta o'qiladi.
+    private var echoRecheck: DispatchWorkItem?
 
     private init() {
         var devicesAddress = Self.devicesAddress, defaultAddress = Self.defaultAddress
@@ -71,6 +77,10 @@ final class AudioOutput: ObservableObject {
         let level = min(max(value, 0), 1)
         volume = level
         lastWrite = Date()
+        echoRecheck?.cancel()
+        let recheck = DispatchWorkItem { [weak self] in self?.reloadLevel() }
+        echoRecheck = recheck
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.echoWindow + 0.05, execute: recheck)
         let idle = pendingVolume.withLock { pending in
             defer { pending = (current, level) }
             return pending == nil
@@ -115,11 +125,12 @@ final class AudioOutput: ObservableObject {
         if device != observed {
             var volumeAddress = Self.volumeAddress, muteAddress = Self.muteAddress
             if observed != kAudioObjectUnknown {
-                AudioObjectRemovePropertyListenerBlock(observed, &volumeAddress, queue, levelListener)
-                AudioObjectRemovePropertyListenerBlock(observed, &muteAddress, queue, levelListener)
+                AudioObjectRemovePropertyListenerBlock(observed, &volumeAddress, reader, levelListener)
+                AudioObjectRemovePropertyListenerBlock(observed, &muteAddress, reader, levelListener)
             }
-            AudioObjectAddPropertyListenerBlock(device, &volumeAddress, queue, levelListener)
-            AudioObjectAddPropertyListenerBlock(device, &muteAddress, queue, levelListener)
+            readDevice.withLock { $0 = device }
+            AudioObjectAddPropertyListenerBlock(device, &volumeAddress, reader, levelListener)
+            AudioObjectAddPropertyListenerBlock(device, &muteAddress, reader, levelListener)
             observed = device
         }
         current = device
@@ -128,9 +139,23 @@ final class AudioOutput: ObservableObject {
         reloadLevel()
     }
 
-    private func reloadLevel(notify: Bool = false) {
-        let level = Self.read(current, Self.volumeAddress, Float32(0))
-        let mute = Self.read(current, Self.muteAddress, UInt32(0)) != 0
+    private func reloadLevel() {
+        apply(level: Self.read(current, Self.volumeAddress, Float32(0)),
+              mute: Self.read(current, Self.muteAddress, UInt32(0)) != 0, notify: false)
+    }
+
+    /// `reader` navbatida: tinglovchi chaqirganda.
+    private func readLevelInBackground() {
+        let device = readDevice.withLock { $0 }
+        let level = Self.read(device, Self.volumeAddress, Float32(0))
+        let mute = Self.read(device, Self.muteAddress, UInt32(0)) != 0
+        DispatchQueue.main.async { [weak self] in
+            guard let self, device == self.current else { return }
+            self.apply(level: level, mute: mute, notify: true)
+        }
+    }
+
+    private func apply(level: Float, mute: Bool, notify: Bool) {
         let outside = Date().timeIntervalSince(lastWrite) > Self.echoWindow
         let changed = (outside && level != volume) || mute != muted
         if outside, level != volume { volume = level }
