@@ -44,6 +44,10 @@ enum L {
     static var playSomething: String {
         t("Istalgan pleyerda musiqa qo'ying", "Включите музыку в любом плеере", "Play music in any player")
     }
+    static var shuffle: String { t("Aralash", "Перемешать", "Shuffle") }
+    static var repeatMode: String { t("Takrorlash", "Повтор", "Repeat") }
+    static var mute: String { t("Ovozni o'chirish", "Выключить звук", "Mute") }
+    static var output: String { t("Ovoz chiqishi", "Вывод звука", "Sound output") }
 
     // Sozlamalar
     static var settings: String { t("Sozlamalar", "Настройки", "Settings") }

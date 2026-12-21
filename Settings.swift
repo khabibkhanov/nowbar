@@ -114,13 +114,16 @@ struct IslandSettings: View {
 struct IslandIconButton: View {
     let symbol: String
     let help: String
+    /// Yoqilgan holat (aralash, takrorlash): belgi shu rangda.
+    var highlight: Color? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(highlight ?? .white.opacity(0.7))
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: Island.control, height: Island.control)
                 .background(.white.opacity(0.1), in: Circle())
                 .contentShape(Circle())

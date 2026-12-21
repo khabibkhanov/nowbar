@@ -12,6 +12,9 @@ struct Track: Equatable {
     var duration = 0.0
     var isPlaying = false
     var bundleID = ""
+    /// Pleyer xabar bermasa 0 (Spotify kabi), aks holda adapter raqamlari: 1 o'chiq, 2 albomlar/qo'shiq, 3 qo'shiqlar/pleylist.
+    var shuffleMode = 0
+    var repeatMode = 0
 }
 
 /// Tizimdagi istalgan pleyerning "Now Playing" ma'lumoti (Spotify, Yandex Music, YouTube, Apple Music...).
@@ -156,7 +159,9 @@ final class Player: ObservableObject {
             artist: info["artist"] as? String ?? "",
             duration: info["duration"] as? Double ?? 0,
             isPlaying: info["playing"] as? Bool ?? false,
-            bundleID: info["parentApplicationBundleIdentifier"] as? String ?? info["bundleIdentifier"] as? String ?? ""
+            bundleID: info["parentApplicationBundleIdentifier"] as? String ?? info["bundleIdentifier"] as? String ?? "",
+            shuffleMode: info["shuffleMode"] as? Int ?? 0,
+            repeatMode: info["repeatMode"] as? Int ?? 0
         )
 
         let wasEmpty = track.title.isEmpty
@@ -278,6 +283,23 @@ final class Player: ObservableObject {
     func next() { run(["send", "4"]) }
     func previous() { run(["send", "5"]) }
 
+    /// Aralash: yoqilganda qo'shiqlar bo'yicha (3), o'chirilganda 1.
+    func toggleShuffle() {
+        setMode("shuffle", display.shuffleMode == 1 ? 3 : 1)
+    }
+
+    /// Takrorlash: o'chiq (1) -> pleylist (3) -> bitta qo'shiq (2) -> o'chiq.
+    func cycleRepeat() {
+        setMode("repeat", [1: 3, 3: 2][display.repeatMode] ?? 1)
+    }
+
+    /// Tugma darhol javob bersin: pleyer tasdig'ini kutmasdan holatni o'zimiz yangilaymiz.
+    private func setMode(_ command: String, _ mode: Int) {
+        run([command, String(mode)])
+        info[command + "Mode"] = mode
+        apply(changed: [command + "Mode"])
+    }
+
     func seek(to seconds: Double) {
         run(["seek", String(Int(seconds * 1_000_000))])
         elapsed = seconds
@@ -380,10 +402,10 @@ final class Island: ObservableObject {
     static let eqWidth: CGFloat = 19.5
     static let eqSmallScale: CGFloat = 0.8
 
-    // Pleyer: muqova qatori, rowGap, progress, 8, tugmalar.
+    // Pleyer: muqova qatori, rowGap, progress, 8, tugmalar, 8, ovoz.
     static let rowGap: CGFloat = 12
     static let progressHeight: CGFloat = 12
-    static let expandedBody = topGap + coverBig + rowGap + progressHeight + 8 + control + bottomGap
+    static let expandedBody = topGap + coverBig + rowGap + progressHeight + 8 + control + 8 + progressHeight + bottomGap
     // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), 10, amallar.
     static let settingsRows: CGFloat = 5
     static let settingsBody = topGap + control + 10 + settingsRows * control + (settingsRows - 1) * 6
@@ -400,6 +422,8 @@ final class Island: ObservableObject {
     @Published var hasTrack = false
     @Published var page = Page.player
     @Published var notch = CGSize(width: 190, height: 32)
+    /// Chiqish qurilmasi menyusi ochiq: kursor island'dan chiqsa ham yopilmasin.
+    @Published var holding = false
 
     /// Sozlamalar sahifasidagi amallar (AppDelegate ulaydi).
     var checkForUpdates: () -> Void = {}
@@ -589,28 +613,48 @@ struct PressStyle: ButtonStyle {
     }
 }
 
+/// Bosib yoki surib boshqariladigan yo'lak: qo'shiq progressi va ovoz balandligi.
 struct ProgressBar: View {
     var fraction: Double
     var color: Color
-    var seek: (Double) -> Void
+    /// Surish davomida har bir o'zgarishda (ovoz shu zahoti o'zgaradi).
+    var onDrag: (Double) -> Void = { _ in }
+    /// Qo'yib yuborilganda bir marta (seek: pleyerlar uzluksiz surishni qo'llamaydi).
+    var onEnd: (Double) -> Void = { _ in }
     @State private var hovering = false
+    /// Surilayotgan joy: pleyer javobini kutmay, yo'lak barmoq ortidan yuradi.
+    @State private var dragged: Double?
 
     var body: some View {
         GeometryReader { g in
+            let active = hovering || dragged != nil
+            let fraction = { (x: CGFloat) in Double(min(max(x / max(g.size.width, 1), 0), 1)) }
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.18))
                 Capsule()
                     .fill(LinearGradient(colors: [color.opacity(0.55), color], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: max(0, g.size.width * fraction))
-                    .shadow(color: color.opacity(0.6), radius: hovering ? 6 : 3)
+                    .frame(width: max(0, g.size.width * min(max(dragged ?? self.fraction, 0), 1)))
+                    .shadow(color: color.opacity(0.6), radius: active ? 6 : 3)
             }
-            .frame(height: hovering ? 7 : 4)
+            .frame(height: active ? 7 : 4)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .onTapGesture(coordinateSpace: .local) { loc in seek(min(max(loc.x / g.size.width, 0), 1)) }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        let f = fraction(v.location.x)
+                        dragged = f
+                        onDrag(f)
+                    }
+                    .onEnded { v in
+                        onEnd(fraction(v.location.x))
+                        dragged = nil
+                    }
+            )
+            .animation(.easeOut(duration: 0.15), value: active)
         }
         .frame(height: 12)
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
+        .onHover { h in hovering = h }
     }
 }
 
@@ -620,6 +664,8 @@ struct IslandView: View {
     @ObservedObject var player: Player
     @ObservedObject var island: Island
     @ObservedObject private var language = Language.shared // til almashsa matnlar darhol yangilanadi
+    /// Progress surilayotgan joy (0...1): vaqt yozuvlari shunga qarab ko'rsatiladi.
+    @State private var scrub: Double?
 
     private static let morph = Animation.spring(response: 0.42, dampingFraction: 0.82)
     // Matn shakl kattalashgach chiqadi, yig'ilishda esa darhol yo'qoladi: harflar shakldan tashqarida qolmaydi.
@@ -726,7 +772,7 @@ struct IslandView: View {
         }
     }
 
-    // Balandliklar Island.expandedBody formulasiga 1:1 mos: notch, topGap, muqova qatori, 14, progress, 10, tugmalar, bottomGap.
+    // Balandliklar Island.expandedBody formulasiga 1:1 mos: notch, topGap, muqova qatori, 14, progress, 10, tugmalar, 8, ovoz, bottomGap.
     private var expandedContent: some View {
         let t = player.display
         return VStack(spacing: 0) {
@@ -756,11 +802,14 @@ struct IslandView: View {
             Color.clear.frame(height: Island.rowGap)
 
             TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-                let pos = player.position(at: ctx.date)
                 let dur = max(t.duration, 1)
+                let pos = scrub.map { $0 * dur } ?? player.position(at: ctx.date)
                 HStack(spacing: 10) {
                     Text(time(pos)).frame(width: 30, alignment: .leading)
-                    ProgressBar(fraction: pos / dur, color: player.accent) { f in player.seek(to: f * dur) }
+                    ProgressBar(fraction: pos / dur, color: player.accent, onDrag: { scrub = $0 }) { f in
+                        player.seek(to: f * dur)
+                        scrub = nil
+                    }
                     Text("-" + time(dur - pos)).frame(width: 34, alignment: .trailing)
                 }
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
@@ -779,12 +828,26 @@ struct IslandView: View {
                     control(t.isPlaying ? "pause.fill" : "play.fill", 21) { player.togglePlay() }
                     control("forward.fill", 15) { player.next() }
                 }
-                HStack {
+                // Aralash va takrorlash faqat pleyer ularni bildirsa (Apple Music); Spotify bermaydi.
+                HStack(spacing: 6) {
                     IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
                     Spacer()
+                    if t.shuffleMode != 0 {
+                        IslandIconButton(symbol: "shuffle", help: L.shuffle,
+                                         highlight: t.shuffleMode != 1 ? player.accent : nil) { player.toggleShuffle() }
+                    }
+                    if t.repeatMode != 0 {
+                        IslandIconButton(symbol: t.repeatMode == 2 ? "repeat.1" : "repeat", help: L.repeatMode,
+                                         highlight: t.repeatMode != 1 ? player.accent : nil) { player.cycleRepeat() }
+                    }
                 }
             }
             .frame(height: Island.control)
+
+            Color.clear.frame(height: 8)
+
+            VolumeRow(island: island, accent: player.accent)
+                .frame(height: Island.progressHeight)
 
             Spacer(minLength: 0)
         }
@@ -837,6 +900,83 @@ struct IslandView: View {
         let v = Int(max(0, s))
         return String(format: "%d:%02d", v / 60, v % 60)
     }
+}
+
+/// Ovoz qatori progress qatori bilan bir xil o'lchamda: chapda ovozsiz tugmasi, o'rtada slayder, o'ngda qurilma tanlash.
+/// Qurilma ovozini Mac boshqara olmasa (HDMI), slayder o'rnida qurilma nomi turadi.
+struct VolumeRow: View {
+    @ObservedObject var island: Island
+    var accent: Color
+    @ObservedObject private var audio = AudioOutput.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { audio.setMuted(!audio.muted) } label: {
+                Image(systemName: speakerSymbol)
+                    .font(.system(size: 10, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 30, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .disabled(!audio.canMute)
+            .help(L.mute)
+
+            if audio.canSetVolume {
+                ProgressBar(fraction: audio.muted ? 0 : Double(audio.volume), color: accent,
+                            onDrag: { audio.setVolume(Float($0)) })
+            } else {
+                Text(audio.devices.first { $0.id == audio.current }?.name ?? "")
+                    .font(.system(size: 10, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Button(action: chooseDevice) {
+                Image(systemName: "airplayaudio")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 34, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .help(L.output)
+        }
+        .foregroundStyle(.white.opacity(0.55))
+    }
+
+    private var speakerSymbol: String {
+        let level = audio.muted ? 0 : audio.volume
+        switch level {
+        case 0: return "speaker.slash.fill"
+        case ..<0.34: return "speaker.wave.1.fill"
+        case ..<0.67: return "speaker.wave.2.fill"
+        default: return "speaker.wave.3.fill"
+        }
+    }
+
+    /// Tizim menyusi kursor yonida ochiladi. popUp menyu yopilguncha qaytmaydi: shu vaqt island ochiq turadi.
+    private func chooseDevice() {
+        let menu = NSMenu()
+        let actions = audio.devices.map { device in MenuAction { audio.select(device.id) } }
+        for (device, action) in zip(audio.devices, actions) {
+            let item = NSMenuItem(title: device.name, action: #selector(MenuAction.run), keyEquivalent: "")
+            item.target = action
+            item.state = device.id == audio.current ? .on : .off
+            menu.addItem(item)
+        }
+        island.holding = true
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        island.holding = false
+        _ = actions // menyu ochiq turganda amallar xotirada qolsin
+    }
+}
+
+/// NSMenu bandini closure'ga ulaydi.
+final class MenuAction: NSObject {
+    private let action: () -> Void
+    init(_ action: @escaping () -> Void) { self.action = action }
+    @objc func run() { action() }
 }
 
 final class HostingView<Content: View>: NSHostingView<Content> {
@@ -1140,8 +1280,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Sichqoncha hodisalari uchun macOS'dan ruxsat so'ralmaydi (klaviaturadan farqli).
     private func startMouseTracking() {
         // Global monitor o'z oynalarimiz ustidagi hodisani bermaydi: ular uchun lokal monitor va HostingView.
-        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.mouseEvents) { [weak self] event in
+        // Surish island tashqarisida tugasa, kursor qimirlamasa ham island yopilsin.
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.mouseEvents.union(.leftMouseUp)) { [weak self] event in
             self?.wakeMouseTracking()
+            if event.type == .leftMouseUp { DispatchQueue.main.async { self?.trackMouse() } }
             return event
         }
         // Island o'lchami o'zgarsa kursor qimirlamasa ham uning ichida yoki tashqarisida qolishi mumkin.
@@ -1188,7 +1330,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let mouse = NSEvent.mouseLocation
         followMenuBar(mouse)
-        let inside = !hiddenInFullScreen && rect.contains(mouse)
+        var inside = !hiddenInFullScreen && rect.contains(mouse)
+        // Slayder surilayotganda yoki qurilma menyusi ochiq turganda kursor chetga chiqsa ham island yopilmaydi.
+        if hovering, island.holding || NSEvent.pressedMouseButtons & 1 != 0 { inside = true }
         if inside != hovering {
             hovering = inside
             peek?.cancel()

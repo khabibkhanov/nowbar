@@ -1,0 +1,155 @@
+import AudioToolbox
+import CoreAudio
+import Foundation
+
+/// Tizimning ovoz chiqish qurilmasi: ovoz balandligi, ovozsiz rejim va qurilmani almashtirish (ochiq CoreAudio).
+/// Taymer yo'q: o'zgarishlar CoreAudio tinglovchilari orqali keladi (klaviaturadagi ovoz tugmalari ham).
+final class AudioOutput: ObservableObject {
+    struct Device: Identifiable, Equatable {
+        let id: AudioDeviceID
+        let name: String
+    }
+
+    static let shared = AudioOutput()
+
+    @Published private(set) var devices: [Device] = []
+    @Published private(set) var current = AudioDeviceID(kAudioObjectUnknown)
+    @Published private(set) var volume: Float = 0
+    @Published private(set) var muted = false
+    /// HDMI va ba'zi tashqi qurilmalarda ovozni Mac boshqara olmaydi: unda slayder yashiriladi.
+    @Published private(set) var canSetVolume = false
+    @Published private(set) var canMute = false
+
+    private static let system = AudioObjectID(kAudioObjectSystemObject)
+    private static let devicesAddress = address(kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal)
+    private static let defaultAddress = address(kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal)
+    // VirtualMainVolume umumiy (main) elementi yo'q qurilmalarda ham ishlaydi: kanallarni o'zi boshqaradi.
+    private static let volumeAddress = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                                               kAudioDevicePropertyScopeOutput)
+    private static let muteAddress = address(kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput)
+
+    private let queue = DispatchQueue.main
+    private lazy var devicesListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadDevices() }
+    private lazy var defaultListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadCurrent() }
+    private lazy var levelListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadLevel() }
+    /// Tinglovchi qo'yilgan qurilma (almashganda eskisidan olib tashlanadi).
+    private var observed = AudioDeviceID(kAudioObjectUnknown)
+
+    private init() {
+        var devicesAddress = Self.devicesAddress, defaultAddress = Self.defaultAddress
+        AudioObjectAddPropertyListenerBlock(Self.system, &devicesAddress, queue, devicesListener)
+        AudioObjectAddPropertyListenerBlock(Self.system, &defaultAddress, queue, defaultListener)
+        reloadDevices()
+        reloadCurrent()
+    }
+
+    // MARK: Commands
+
+    func setVolume(_ value: Float) {
+        guard canSetVolume else { return }
+        var level = min(max(value, 0), 1)
+        var address = Self.volumeAddress
+        AudioObjectSetPropertyData(current, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &level)
+        volume = level
+        // Slayder surilsa ovoz ham qaytsin (tizimdagi kabi).
+        if muted, level > 0 { setMuted(false) }
+    }
+
+    func setMuted(_ value: Bool) {
+        guard canMute else { return }
+        var flag: UInt32 = value ? 1 : 0
+        var address = Self.muteAddress
+        AudioObjectSetPropertyData(current, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &flag)
+        muted = value
+    }
+
+    func select(_ device: AudioDeviceID) {
+        var id = device
+        var address = Self.defaultAddress
+        AudioObjectSetPropertyData(Self.system, &address, 0, nil, UInt32(MemoryLayout<AudioDeviceID>.size), &id)
+    }
+
+    // MARK: State
+
+    private func reloadDevices() {
+        devices = Self.read(Self.system, Self.devicesAddress, [AudioDeviceID]())
+            .filter { Self.hasOutput($0) && !Self.isHidden($0) }
+            .map { Device(id: $0, name: Self.name($0)) }
+    }
+
+    private func reloadCurrent() {
+        let device: AudioDeviceID = Self.read(Self.system, Self.defaultAddress, AudioDeviceID(kAudioObjectUnknown))
+        if device != observed {
+            var volumeAddress = Self.volumeAddress, muteAddress = Self.muteAddress
+            if observed != kAudioObjectUnknown {
+                AudioObjectRemovePropertyListenerBlock(observed, &volumeAddress, queue, levelListener)
+                AudioObjectRemovePropertyListenerBlock(observed, &muteAddress, queue, levelListener)
+            }
+            AudioObjectAddPropertyListenerBlock(device, &volumeAddress, queue, levelListener)
+            AudioObjectAddPropertyListenerBlock(device, &muteAddress, queue, levelListener)
+            observed = device
+        }
+        current = device
+        canSetVolume = Self.isSettable(device, Self.volumeAddress)
+        canMute = Self.isSettable(device, Self.muteAddress)
+        reloadLevel()
+    }
+
+    private func reloadLevel() {
+        volume = Self.read(current, Self.volumeAddress, Float32(0))
+        muted = Self.read(current, Self.muteAddress, UInt32(0)) != 0
+    }
+
+    // MARK: CoreAudio
+
+    private static func address(_ selector: AudioObjectPropertySelector,
+                                _ scope: AudioObjectPropertyScope) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    private static func read<T: BitwiseCopyable>(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress, _ fallback: T) -> T {
+        var address = address
+        var value = fallback
+        var size = UInt32(MemoryLayout<T>.size)
+        guard AudioObjectHasProperty(object, &address),
+              AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr else { return fallback }
+        return value
+    }
+
+    private static func read(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress,
+                             _ fallback: [AudioDeviceID]) -> [AudioDeviceID] {
+        var address = address
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr else { return fallback }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &ids) == noErr else { return fallback }
+        return ids
+    }
+
+    private static func isSettable(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> Bool {
+        var address = address
+        var settable: DarwinBoolean = false
+        guard AudioObjectHasProperty(object, &address),
+              AudioObjectIsPropertySettable(object, &address, &settable) == noErr else { return false }
+        return settable.boolValue
+    }
+
+    private static func hasOutput(_ device: AudioDeviceID) -> Bool {
+        var address = address(kAudioDevicePropertyStreams, kAudioDevicePropertyScopeOutput)
+        var size: UInt32 = 0
+        return AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr && size > 0
+    }
+
+    private static func isHidden(_ device: AudioDeviceID) -> Bool {
+        read(device, address(kAudioDevicePropertyIsHidden, kAudioObjectPropertyScopeGlobal), UInt32(0)) != 0
+    }
+
+    private static func name(_ device: AudioDeviceID) -> String {
+        var address = address(kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal)
+        var name: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &name) == noErr,
+              let value = name?.takeRetainedValue() else { return "?" }
+        return value as String
+    }
+}

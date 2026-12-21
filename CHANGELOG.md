@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.0
+
+- Volume slider and mute button in the island. The hardware volume keys move the slider too. When the Mac cannot change the volume of the device (for example HDMI), the device name is shown instead.
+- Choose the sound output (speakers, headphones, monitor) right from the island.
+- Seek by dragging the progress bar; the time follows the finger and the player jumps once you let go.
+- Shuffle and repeat buttons for players that support them (for example Apple Music).
+
 ## 1.7.0
 
 - Lower battery use: the cursor is only checked while it moves, so NowBar no longer wakes the CPU when the mouse is still.
