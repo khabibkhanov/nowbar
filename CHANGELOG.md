@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.0
+
+- Volume in the island: the 🔊 button turns the progress bar into a volume slider with mute and a sound output menu (speakers, headphones, monitor). When the Mac cannot change the volume of the device (for example HDMI), the device name is shown instead.
+- Scroll over the open island with two fingers (or the mouse wheel) to change the volume.
+- The volume keys briefly open the island and show the new volume.
+- Seek by dragging the progress bar; the time follows the finger and the player jumps once you let go.
+- Shuffle and repeat buttons for players that support them (for example Apple Music).
+
 ## 1.7.0
 
 - Lower battery use: the cursor is only checked while it moves, so NowBar no longer wakes the CPU when the mouse is still.
