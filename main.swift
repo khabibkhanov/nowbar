@@ -424,6 +424,8 @@ final class Island: ObservableObject {
     @Published var notch = CGSize(width: 190, height: 32)
     /// Chiqish qurilmasi menyusi ochiq: kursor island'dan chiqsa ham yopilmasin.
     @Published var holding = false
+    /// Oshganda pleyer sahifasida progress o'rnida ovoz qatori ochiladi (scroll, klaviatura tugmalari).
+    @Published var volumeNudge = 0
 
     /// Sozlamalar sahifasidagi amallar (AppDelegate ulaydi).
     var checkForUpdates: () -> Void = {}
@@ -724,6 +726,11 @@ struct IslandView: View {
         .animation(Self.morph, value: island.hasTrack)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: island.visible)
         .animation(.easeInOut(duration: 0.4), value: player.accent)
+        .onChange(of: island.expanded) { _, expanded in if !expanded { showVolume = false } }
+        .onChange(of: island.volumeNudge) {
+            if !showVolume { withAnimation(Self.rowSwap) { showVolume = true } }
+            volumeTouch += 1
+        }
     }
 
     // Muqova ikkala holatda ham bitta element: joyi va o'lchami animatsiya bilan o'zgaradi.
@@ -826,7 +833,6 @@ struct IslandView: View {
                 guard !Task.isCancelled else { return }
                 withAnimation(Self.rowSwap) { showVolume = false }
             }
-            .onChange(of: island.expanded) { _, expanded in if !expanded { showVolume = false } }
 
             Color.clear.frame(height: 8)
 
@@ -1110,6 +1116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mouseTimer: Timer?
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
+    private var scrollMonitor: Any?
+    /// Klaviaturadan ovoz o'zgarganda island shuncha vaqt ochiq turadi.
+    private static let volumePeekDuration: TimeInterval = 1.5
     private var lastMouse = NSPoint.zero
     private var lastMouseMove = Date.distantPast
     /// Island to'liq ekranda menyu satri bilan birga vaqtincha ko'rsatilganmi.
@@ -1158,6 +1167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.layoutPanel() }
 
+        listenToVolume()
         player.start()
         startMouseTracking()
 
@@ -1319,6 +1329,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !value, island.page != .player { island.page = .player }
         panel.ignoresMouseEvents = !value
         syncVisible()
+    }
+
+    /// Ovoz uchun ikki yo'l: ochiq island ustida scroll (trackpad yoki g'ildirak) va klaviatura tugmalari (HUD).
+    private func listenToVolume() {
+        // Panel faqat island ochiq paytda sichqoncha hodisalarini oladi: yopiq island ustidagi scroll boshqa ilovaga ketadi.
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let self, self.island.expanded, self.island.hasTrack, self.island.page == .player,
+                  AudioOutput.shared.canSetVolume else { return event }
+            // Barmoqlar yuqoriga (yoki g'ildirak oldinga) - ovoz balandroq, "natural scrolling"dan qat'i nazar.
+            let up = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
+            let delta = event.hasPreciseScrollingDeltas ? up / 300 : up * 0.03
+            guard delta != 0 else { return nil }
+            AudioOutput.shared.adjustVolume(by: Float(delta))
+            self.island.volumeNudge += 1
+            return nil
+        }
+        AudioOutput.shared.changedOutside
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in
+                guard let self, self.island.hasTrack, !self.hiddenInFullScreen else { return }
+                if !self.island.expanded { self.showTemporarily(page: .player, for: Self.volumePeekDuration) }
+                else if self.island.page != .player { return }
+                else if !self.hovering { self.showTemporarily(page: .player, for: Self.volumePeekDuration) }
+                self.island.volumeNudge += 1
+            }
+            .store(in: &subscriptions)
     }
 
     /// Kursor tinch turganda hech narsa ishlamaydi: birinchi harakat hodisasi 20 Hz taymerni uyg'otadi,

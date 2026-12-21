@@ -2,8 +2,9 @@
 
 ## 1.8.0
 
-- Volume slider and mute button in the island. The hardware volume keys move the slider too. When the Mac cannot change the volume of the device (for example HDMI), the device name is shown instead.
-- Choose the sound output (speakers, headphones, monitor) right from the island.
+- Volume in the island: the 🔊 button turns the progress bar into a volume slider with mute and a sound output menu (speakers, headphones, monitor). When the Mac cannot change the volume of the device (for example HDMI), the device name is shown instead.
+- Scroll over the open island with two fingers (or the mouse wheel) to change the volume.
+- The volume keys briefly open the island and show the new volume.
 - Seek by dragging the progress bar; the time follows the finger and the player jumps once you let go.
 - Shuffle and repeat buttons for players that support them (for example Apple Music).
 

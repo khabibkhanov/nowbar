@@ -1,4 +1,5 @@
 import AudioToolbox
+import Combine
 import CoreAudio
 import Foundation
 import os
@@ -20,6 +21,8 @@ final class AudioOutput: ObservableObject {
     /// HDMI va ba'zi tashqi qurilmalarda ovozni Mac boshqara olmaydi: unda slayder yashiriladi.
     @Published private(set) var canSetVolume = false
     @Published private(set) var canMute = false
+    /// Ovoz NowBar'dan tashqarida o'zgardi (klaviatura tugmalari, menyu satri): island buni bir zum ko'rsatadi.
+    let changedOutside = PassthroughSubject<Void, Never>()
 
     private static let system = AudioObjectID(kAudioObjectSystemObject)
     private static let devicesAddress = address(kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal)
@@ -32,7 +35,7 @@ final class AudioOutput: ObservableObject {
     private let queue = DispatchQueue.main
     private lazy var devicesListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadDevices() }
     private lazy var defaultListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadCurrent() }
-    private lazy var levelListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadLevel() }
+    private lazy var levelListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reloadLevel(notify: true) }
     /// Tinglovchi qo'yilgan qurilma (almashganda eskisidan olib tashlanadi).
     private var observed = AudioDeviceID(kAudioObjectUnknown)
     /// Bluetooth qurilmada ovozni yozish sekin: slayder surilganda main thread qotmasligi uchun yozuv alohida
@@ -125,10 +128,19 @@ final class AudioOutput: ObservableObject {
         reloadLevel()
     }
 
-    private func reloadLevel() {
+    private func reloadLevel(notify: Bool = false) {
         let level = Self.read(current, Self.volumeAddress, Float32(0))
-        if Date().timeIntervalSince(lastWrite) > Self.echoWindow, level != volume { volume = level }
-        muted = Self.read(current, Self.muteAddress, UInt32(0)) != 0
+        let mute = Self.read(current, Self.muteAddress, UInt32(0)) != 0
+        let outside = Date().timeIntervalSince(lastWrite) > Self.echoWindow
+        let changed = (outside && level != volume) || mute != muted
+        if outside, level != volume { volume = level }
+        if mute != muted { muted = mute }
+        if notify, changed, outside { changedOutside.send() }
+    }
+
+    /// Ovozni joriy darajaga nisbatan o'zgartiradi (scroll).
+    func adjustVolume(by delta: Float) {
+        setVolume((muted ? 0 : volume) + delta)
     }
 
     // MARK: CoreAudio
