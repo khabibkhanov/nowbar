@@ -619,15 +619,16 @@ struct PressStyle: ButtonStyle {
 struct ProgressBar: View {
     var fraction: Double
     var color: Color
-    /// Surish davomida har bir o'zgarishda (ovoz shu zahoti o'zgaradi).
-    var onDrag: (Double) -> Void = { _ in }
+    /// Surish davomida har bir o'zgarishda (ovoz shu zahoti o'zgaradi). Surish tugasa yoki uzilsa nil keladi.
+    var onDrag: (Double?) -> Void = { _ in }
     /// Qo'yib yuborilganda bir marta (seek: pleyerlar uzluksiz surishni qo'llamaydi).
     var onEnd: (Double) -> Void = { _ in }
     /// Qiymat sakrab o'zgarsa (ovoz), yo'lak unga silliq yetib boradi. Progress har 0.25 s'da yangilanadi, unga kerak emas.
     var smooth = false
     @State private var hovering = false
     /// Surilayotgan joy: pleyer javobini kutmay, yo'lak barmoq ortidan yuradi.
-    @State private var dragged: Double?
+    /// GestureState: surish uzilsa ham (island yopilsa) o'zi tozalanadi, aks holda progress qotib qolardi.
+    @GestureState private var dragged: Double?
 
     var body: some View {
         GeometryReader { g in
@@ -647,16 +648,10 @@ struct ProgressBar: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { v in
-                        let f = fraction(v.location.x)
-                        dragged = f
-                        onDrag(f)
-                    }
-                    .onEnded { v in
-                        onEnd(fraction(v.location.x))
-                        dragged = nil
-                    }
+                    .updating($dragged) { v, state, _ in state = fraction(v.location.x) }
+                    .onEnded { v in onEnd(fraction(v.location.x)) }
             )
+            .onChange(of: dragged) { _, f in onDrag(f) }
             .animation(.easeOut(duration: 0.15), value: active)
         }
         .frame(height: 12)
@@ -726,7 +721,9 @@ struct IslandView: View {
         .animation(Self.morph, value: island.hasTrack)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: island.visible)
         .animation(.easeInOut(duration: 0.4), value: player.accent)
-        .onChange(of: island.expanded) { _, expanded in if !expanded { showVolume = false } }
+        .onChange(of: island.expanded) { _, expanded in
+            if !expanded { showVolume = false; scrub = nil }
+        }
         .onChange(of: island.volumeNudge) {
             if !showVolume { withAnimation(Self.rowSwap) { showVolume = true } }
             volumeTouch += 1
@@ -877,7 +874,6 @@ struct IslandView: View {
                 Text(time(pos)).frame(width: 30, alignment: .leading)
                 ProgressBar(fraction: pos / dur, color: player.accent, onDrag: { scrub = $0 }) { f in
                     player.seek(to: f * dur)
-                    scrub = nil
                 }
                 Text("-" + time(dur - pos)).frame(width: 34, alignment: .trailing)
             }
@@ -986,7 +982,11 @@ struct VolumeRow: View {
 
             if audio.canSetVolume {
                 ProgressBar(fraction: audio.muted ? 0 : Double(audio.volume), color: accent,
-                            onDrag: { audio.setVolume(Float($0)); onInteract() }, smooth: true)
+                            onDrag: { f in
+                                guard let f else { return }
+                                audio.setVolume(Float(f))
+                                onInteract()
+                            }, smooth: true)
             } else {
                 Text(audio.devices.first { $0.id == audio.current }?.name ?? "")
                     .font(.system(size: 10, weight: .medium))
