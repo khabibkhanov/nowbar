@@ -78,7 +78,7 @@ final class AudioOutput: ObservableObject {
         volume = level
         lastWrite = Date()
         echoRecheck?.cancel()
-        let recheck = DispatchWorkItem { [weak self] in self?.reloadLevel() }
+        let recheck = DispatchWorkItem { [weak self] in self?.recheckAfterWrites() }
         echoRecheck = recheck
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.echoWindow + 0.05, execute: recheck)
         let idle = pendingVolume.withLock { pending in
@@ -142,6 +142,21 @@ final class AudioOutput: ObservableObject {
     private func reloadLevel() {
         apply(level: Self.read(current, Self.volumeAddress, Float32(0)),
               mute: Self.read(current, Self.muteAddress, UInt32(0)) != 0, notify: false)
+    }
+
+    /// Yozuvlar tugagach (writer navbati ketma-ket) haqiqiy darajani o'qiydi: main bloklanmaydi,
+    /// sekin (Bluetooth) qurilmada eski qiymat slayderni orqaga sakratmaydi.
+    private func recheckAfterWrites() {
+        let device = current, stamp = lastWrite
+        writer.async { [weak self] in
+            let level = Self.read(device, Self.volumeAddress, Float32(0))
+            let mute = Self.read(device, Self.muteAddress, UInt32(0)) != 0
+            DispatchQueue.main.async {
+                guard let self, device == self.current, stamp == self.lastWrite else { return }
+                if level != self.volume { self.volume = level }
+                if mute != self.muted { self.muted = mute }
+            }
+        }
     }
 
     /// `reader` navbatida: tinglovchi chaqirganda.
