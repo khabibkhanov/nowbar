@@ -3,20 +3,19 @@
     <channel>
         <title>NowBar</title>
         <item>
-            <title>1.7.0</title>
-            <pubDate>Thu, 17 Dec 2026 11:04:28 +0500</pubDate>
-            <sparkle:version>1.7.0</sparkle:version>
-            <sparkle:shortVersionString>1.7.0</sparkle:shortVersionString>
+            <title>1.8.0</title>
+            <pubDate>Tue, 22 Dec 2026 01:49:03 +0500</pubDate>
+            <sparkle:version>1.8.0</sparkle:version>
+            <sparkle:shortVersionString>1.8.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <description sparkle:format="plain-text"><![CDATA[
-- Lower battery use: the cursor is only checked while it moves, so NowBar no longer wakes the CPU when the mouse is still.
-- The island hides over full-screen apps (movies, games, presentations) and comes back together with the menu bar. Can be turned off in settings.
-- When opened from the disk image or Downloads, NowBar offers to move itself to Applications. From there it can update and start at login.
-- Updates no longer install silently: NowBar shows what changed and lets you install now or later.
-- The interface is available in Uzbek, Russian and English. It follows the macOS language and can be changed in settings.
-- Fixed: after seeking, the progress bar no longer jumps back to the old position for a moment.
+- Volume in the island: the 🔊 button turns the progress bar into a volume slider with mute and a sound output menu (speakers, headphones, monitor). When the Mac cannot change the volume of the device (for example HDMI), the device name is shown instead.
+- Scroll over the open island with two fingers (or the mouse wheel) to change the volume.
+- The volume keys briefly open the island and show the new volume.
+- Seek by dragging the progress bar; the time follows the finger and the player jumps once you let go.
+- Shuffle and repeat buttons for players that support them (for example Apple Music).
 ]]></description>
-            <enclosure url="https://github.com/khabibkhanov/nowbar/releases/download/v1.7.0/NowBar-1.7.0.zip" length="2658461" type="application/octet-stream" sparkle:edSignature="CKoaFO1mI5tcbDUigSuRUihaZxp2U3j0rzSV+NKMhs1IUz60lWT1/OhWZHTxC/vmJVmuupuLGvbqNMX427yqDQ=="/>
+            <enclosure url="https://github.com/khabibkhanov/nowbar/releases/download/v1.8.0/NowBar-1.8.0.zip" length="2774140" type="application/octet-stream" sparkle:edSignature="ZOBliBSHUimNz1nub3647kV+YNXbAbIfs1C8Yc0BK1PlWfnMBoRnaMSdga4TG3SpSxukt+aH3xdbnKE9R6CtBA=="/>
         </item>
     </channel>
 </rss>
