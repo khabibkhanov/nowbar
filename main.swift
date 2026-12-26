@@ -1354,7 +1354,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateVisibility(hasTrack: Bool) {
-        if island.hasTrack != hasTrack { island.hasTrack = hasTrack }
+        if island.hasTrack != hasTrack {
+            island.hasTrack = hasTrack
+            syncLyrics()
+        }
         syncVisible()
     }
 
@@ -1368,8 +1371,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// o'zgarganda island bir zum ochilsa, ixcham holda qoladi.
     private func syncLyrics() {
         let lyrics = Lyrics.shared
+        // Yangi qo'shiqning ijrochisi yoki davomiyligi kechikib kelishi mumkin: ochiq turgan matn joyi shu zahoti
+        // yig'ilsa, kursor island'dan tashqarida qolib, island yopilib ketardi.
         let show = hovering && island.page == .player && island.hasTrack && lyrics.enabled && lyrics.open
-            && Lyrics.supports(player.display)
+            && (Lyrics.supports(player.display) || island.showsLyrics)
         if island.showsLyrics != show { island.showsLyrics = show }
         if show { lyrics.load(player.display) } else { lyrics.cancel() }
     }

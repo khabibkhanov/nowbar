@@ -18,9 +18,9 @@ final class Lyrics: ObservableObject {
     }
 
     private struct Record: Decodable {
-        let trackName: String
-        let artistName: String
-        let duration: Double
+        let trackName: String?
+        let artistName: String?
+        let duration: Double?
         let syncedLyrics: String?
     }
 
@@ -85,6 +85,12 @@ final class Lyrics: ObservableObject {
     // MARK: Loading
 
     func load(_ track: Track) {
+        guard Self.supports(track) else {
+            cancel()
+            song = nil
+            state = .missing
+            return
+        }
         let new = Song(title: track.title, artist: track.artist, duration: Int(track.duration.rounded()))
         guard new != song else { return }
         cancel()
@@ -93,7 +99,18 @@ final class Lyrics: ObservableObject {
             state = lines.isEmpty ? .missing : .found(lines)
             return
         }
-        guard Date() >= retryAt else { song = nil; state = .failed; return }
+        let wait = retryAt.timeIntervalSinceNow
+        guard wait <= 0 else {
+            song = nil
+            state = .failed
+            // Oldingi qo'shiqdagi xato bunisiga butun qo'shiq davomida yopishib qolmasin.
+            task = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                self?.load(track)
+            }
+            return
+        }
         song = new
         state = .loading
         task = Task { @MainActor [weak self, session] in
@@ -126,14 +143,24 @@ final class Lyrics: ObservableObject {
         if let lines = exact?.syncedLyrics.map(parse), !lines.isEmpty { return lines }
 
         // Brauzerda nom "Ijrochi - Qo'shiq (Official Video)" ko'rinishida keladi: tozalab qidiramiz.
+        // Spotify'da esa " - " versiyani bildiradi ("Nomi - Radio Edit"), shuning uchun ijrochi bilan ham so'raladi.
         let title = cleaned(song.title)
-        let query = title.contains(" - ") ? title : title + " " + cleaned(song.artist)
-        let found: [Record] = try await request("search", ["q": query], session) ?? []
-        return found
-            .filter { matches($0, song) }
-            .sorted { abs($0.duration - Double(song.duration)) < abs($1.duration - Double(song.duration)) }
-            .lazy.compactMap { $0.syncedLyrics.map(parse) }
-            .first { !$0.isEmpty } ?? []
+        let artist = cleaned(song.artist)
+        let named = plain(title).contains(plain(artist)) ? title : title + " " + artist
+        for query in named != title && title.contains(" - ") ? [named, title] : [named] {
+            let found: [Record] = try await request("search", ["q": query], session) ?? []
+            let lines = found
+                .filter { matches(title: $0.trackName, artist: $0.artistName, duration: $0.duration, song.title, song.artist, song.duration) }
+                .sorted { difference($0, song) < difference($1, song) }
+                .lazy.compactMap { $0.syncedLyrics.map(parse) }
+                .first { !$0.isEmpty }
+            if let lines { return lines }
+        }
+        return []
+    }
+
+    private static func difference(_ record: Record, _ song: Song) -> Double {
+        abs((record.duration ?? 0) - Double(song.duration))
     }
 
     /// 404 - nil (matn yo'q), boshqa xatolar tashlanadi.
@@ -163,11 +190,25 @@ final class Lyrics: ObservableObject {
     }
 
     /// Qidiruv o'xshash nomlarni ham beradi: nomi, ijrochisi va davomiyligi mos kelmagani olinmaydi.
-    private static func matches(_ record: Record, _ song: Song) -> Bool {
-        guard abs(record.duration - Double(song.duration)) <= durationTolerance else { return false }
-        let playing = plain(song.title + song.artist)
-        let artist = record.artistName.components(separatedBy: CharacterSet(charactersIn: ",&;")).first ?? ""
-        return [record.trackName, artist].map(plain).allSatisfy { !$0.isEmpty && playing.contains($0) }
+    /// Nom to'liq sarlavhaga yoki uning " - " bilan ajratilgan bir bo'lagiga teng bo'lishi shart: shunchaki ichida
+    /// uchrasa, ijrochi nomidagi qo'shiq ("Black Sabbath") uning boshqa qo'shiqlariga ham tushib qolardi.
+    static func matches(title: String?, artist: String?, duration: Double?,
+                        _ playingTitle: String, _ playingArtist: String, _ playingDuration: Int) -> Bool {
+        guard let title, let artist, let duration,
+              abs(duration - Double(playingDuration)) <= durationTolerance else { return false }
+        let track = plain(withoutBrackets(title))
+        let singer = plain(artist.components(separatedBy: CharacterSet(charactersIn: ",&;")).first ?? "")
+        guard !track.isEmpty, !singer.isEmpty, plain(playingTitle + playingArtist).contains(singer) else { return false }
+        let whole = withoutBrackets(cleaned(playingTitle))
+        if plain(whole) == track { return true }
+        let parts = whole.split(separator: #/\s+[-–—|]\s+|:\s+/#).map { plain(String($0)) }
+        return track != singer && parts.contains(track)
+    }
+
+    /// "(feat. ...)" kabi izohlar bir manbada bor, boshqasida yo'q.
+    private static func withoutBrackets(_ text: String) -> String {
+        let short = text.replacingOccurrences(of: #"\s*[(\[][^)\]]*[)\]]"#, with: "", options: .regularExpression)
+        return short.isEmpty ? text : short
     }
 
     /// Solishtirish uchun: faqat harf va raqamlar, kichik harfda, diakritikasiz.
