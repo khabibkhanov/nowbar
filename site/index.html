@@ -48,46 +48,24 @@
 </script>
 <link rel="icon" href="/favicon.png">
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/island.css">
 </head>
 <body>
-<header>
+<header class="menubar">
   <div class="wrap">
     <a class="brand" href="/"><img src="/img/icon.png" alt="">NowBar</a>
-    <nav><a href="#imkoniyatlar">Imkoniyatlar</a><a href="#ornatish">O'rnatish</a><a href="#maxfiylik">Maxfiylik</a><a href="https://github.com/khabibkhanov/nowbar">GitHub</a><span class="langs"><b>UZ</b><a href="/ru/" hreflang="ru">RU</a><a href="/en/" hreflang="en">EN</a></span></nav>
+    <nav><a href="#imkoniyatlar">Imkoniyatlar</a><a href="#ornatish">O'rnatish</a><a href="#maxfiylik">Maxfiylik</a><a href="https://github.com/khabibkhanov/nowbar">GitHub</a></nav>
+    <span class="langs"><b>UZ</b><a href="/ru/" hreflang="ru">RU</a><a href="/en/" hreflang="en">EN</a></span>
     <a class="btn small" href="/yuklab">Yuklab olish</a>
   </div>
+  <div class="island" id="nowbar"></div>
 </header>
 
 <main class="wrap">
-  <div class="hero">
-    <div class="screen" aria-label="NowBar ishlayotgan ekran namunasi">
-      <div class="menubar">
-        <div class="l"><b>Finder</b><span>Fayl</span><span>Tahrir</span><span>Ko'rinish</span></div>
-        <div class="r"><span>UZ</span><span id="clock">12:00</span></div>
-      </div>
-      <div class="isl" id="isl">
-        <div class="clip">
-          <div class="glow"></div>
-          <div class="body">
-            <div class="meta" id="meta"><b id="t-title"></b><span id="t-artist"></span></div>
-            <div class="prog"><span id="t-pos">0:00</span><div class="bar"><div id="t-bar"></div></div><span id="t-left">-0:00</span></div>
-            <div class="ctrl">
-              <span class="gear"><svg width="13" height="13" viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.3-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg></span>
-              <div class="mid">
-                <svg width="20" height="14" viewBox="0 0 22 16"><path d="M10 1v14L1 8l9-7Zm11 0v14l-9-7 9-7Z"/></svg>
-                <svg width="16" height="19" viewBox="0 0 18 22"><rect x="1" y="1" width="5.5" height="20" rx="1.5"/><rect x="11.5" y="1" width="5.5" height="20" rx="1.5"/></svg>
-                <svg width="20" height="14" viewBox="0 0 22 16"><path d="M12 1v14l9-7-9-7ZM1 1v14l9-7-9-7Z"/></svg>
-              </div>
-              <span style="width:26px"></span>
-            </div>
-          </div>
-          <div class="cover"></div>
-          <div class="eq"><i></i><i></i><i></i><i></i></div>
-        </div>
-      </div>
-    </div>
-
+  <div class="hero desktop">
     <div class="hero-copy">
+      <button type="button" class="try" id="try" aria-controls="nowbar">Tepadagi NowBar ishlaydi, sinab ko'ring</button>
+      <p class="try-note">Demo qo'shiqlari o'ylab topilgan va shu sahifaning o'zida chalinadi.</p>
       <h1>Musiqangiz <span class="accent">notch'da</span>.</h1>
       <p class="lead">NowBar - Mac uchun Dynamic Island. Hozir nima qo'yilgani doim ko'z oldingizda, boshqaruv esa bir harakatda.</p>
       <div class="cta">
@@ -175,6 +153,6 @@
     <span><a href="https://github.com/khabibkhanov/nowbar">GitHub</a> · <a href="https://github.com/khabibkhanov/nowbar/blob/main/LICENSE">MIT litsenziya</a> · Ichida: <a href="https://github.com/ungive/mediaremote-adapter">mediaremote-adapter</a>, <a href="https://sparkle-project.org">Sparkle</a></span>
   </div>
 </footer>
-<script src="/island.js"></script>
+<script type="module" src="/island.js"></script>
 </body>
 </html>
