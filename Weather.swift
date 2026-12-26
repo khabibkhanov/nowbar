@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import SwiftUI
 
 /// Tanlangan shahar ob-havosi (Open-Meteo). Joylashuv so'ralmaydi: shaharni foydalanuvchi o'zi yozadi.
@@ -238,13 +238,26 @@ final class Weather: ObservableObject {
 
     static func cities(_ query: String, language: Language.Choice) async throws -> [City] {
         // Xizmat faqat so'ralgan tildagi va inglizcha nomlardan qidiradi: kirillcha matn ruscha so'raladi.
-        let language = query.range(of: #"\p{Cyrillic}"#, options: .regularExpression) != nil ? "ru" : language.rawValue
-        async let special = place(knownCity(query), language: language)
+        let ui = language.rawValue
+        let typed = query.range(of: #"\p{Cyrillic}"#, options: .regularExpression) != nil ? "ru" : ui
+        async let special = place(knownCity(query), language: ui)
         let places: Places = try await request(places + "search", [
-            "name": query, "count": "10", "language": language, "format": "json",
+            "name": query, "count": "10", "language": typed, "format": "json",
         ])
-        let found = [await special].compactMap { $0 } + (places.results ?? [])
-        return clean(found, language: language)
+        let found = clean([await special].compactMap { $0 } + (places.results ?? []))
+        return (typed == ui ? found : await translated(found, language: ui)).map { corrected($0, language: ui) }
+    }
+
+    /// Ruscha topilgan shaharlar interfeys tilida ko'rsatiladi. Tarjimasi kelmagani topilgan nomida qoladi.
+    private static func translated(_ found: [City], language: String) async -> [City] {
+        await withTaskGroup(of: (Int, City).self) { group in
+            for (index, city) in found.enumerated() {
+                group.addTask { (index, await place(city.id, language: language) ?? city) }
+            }
+            var cities = found
+            for await (index, city) in group { cities[index] = city }
+            return cities
+        }
     }
 
     /// Topilmasa oddiy qidiruv natijasi yetadi, xato ko'rsatilmaydi.
@@ -259,17 +272,17 @@ final class Weather: ObservableObject {
         return typed.count > 2 ? uzbekNames.first { plain($0.key).hasPrefix(typed) }?.value : nil
     }
 
-    /// Faqat aholi punktlari, takrorsiz. O'zbekcha nomi xato yozilgan shaharlar to'g'rilanadi.
-    static func clean(_ found: [City], language: String) -> [City] {
+    /// Faqat aholi punktlari, takrorsiz.
+    static func clean(_ found: [City]) -> [City] {
         var seen = Set<Int>()
-        return found
-            .filter { ($0.feature_code ?? "").hasPrefix("PPL") && seen.insert($0.id).inserted }
-            .prefix(suggestions)
-            .map { city in
-                var city = city
-                if language == "uz", let name = uzbekNames.first(where: { $0.value == city.id })?.key { city.name = name }
-                return city
-            }
+        return Array(found.filter { ($0.feature_code ?? "").hasPrefix("PPL") && seen.insert($0.id).inserted }.prefix(suggestions))
+    }
+
+    /// O'zbekcha nomi xizmatda xato yozilgan shahar to'g'rilanadi.
+    private static func corrected(_ city: City, language: String) -> City {
+        var city = city
+        if language == "uz", let name = uzbekNames.first(where: { $0.value == city.id })?.key { city.name = name }
+        return city
     }
 
     /// Solishtirish uchun: faqat harflar, kichik harfda (o' va oʻ, tire farq qilmasin).
@@ -349,7 +362,7 @@ enum WeatherCode {
         case 80, 81: return isDay ? "cloud.sun.rain.fill" : "cloud.moon.rain.fill"
         case 65, 82: return "cloud.heavyrain.fill"
         case 71, 73, 75, 77, 85, 86: return "cloud.snow.fill"
-        case 95, 96, 99: return "cloud.bolt.rain.fill"
+        case 95, 96, 97, 99: return "cloud.bolt.rain.fill"
         default: return "cloud.fill"
         }
     }
@@ -362,10 +375,10 @@ enum WeatherCode {
         case 51, 53, 55: return L.t("Mayda yomg'ir", "Морось", "Drizzle")
         case 56, 57, 66, 67: return L.t("Muzli yomg'ir", "Ледяной дождь", "Freezing rain")
         case 61, 63: return L.t("Yomg'ir", "Дождь", "Rain")
-        case 80, 81: return L.t("Qisqa yomg'ir", "Кратковременный дождь", "Showers")
+        case 80, 81: return L.t("Qisqa yomg'ir", "Ливень", "Showers")
         case 65, 82: return L.t("Kuchli yomg'ir", "Сильный дождь", "Heavy rain")
         case 71, 73, 75, 77, 85, 86: return L.t("Qor", "Снег", "Snow")
-        case 95, 96, 99: return L.t("Momaqaldiroq", "Гроза", "Thunderstorm")
+        case 95, 96, 97, 99: return L.t("Momaqaldiroq", "Гроза", "Thunderstorm")
         default: return L.t("Bulutli", "Облачно", "Cloudy")
         }
     }
@@ -423,25 +436,36 @@ final class WeatherModule: IslandModule {
     override func showDemo() { weather.showDemo() }
 }
 
-/// Bosh sahifada sana ostidagi qisqa ob-havo.
+/// Bosh sahifadagi ob-havo qatori. Boshqa qatorlar bilan bir xil o'lchamda.
 struct WeatherGlance: View {
     @ObservedObject private var weather = Weather.shared
     @ObservedObject private var language = Language.shared
 
     var body: some View {
-        HStack(spacing: 4) {
-            if let now = weather.snapshot?.now(at: Date()) {
-                Image(systemName: WeatherCode.symbol(now.code, isDay: now.isDay)).symbolRenderingMode(.multicolor)
-                Text(WeatherFormat.temperature(now.temperature)).monospacedDigit().foregroundStyle(.white.opacity(0.85))
-            } else {
-                Image(systemName: "cloud.sun.fill")
+        let now = weather.snapshot?.now(at: Date())
+        HStack(spacing: 10) {
+            Image(systemName: now.map { WeatherCode.symbol($0.code, isDay: $0.isDay) } ?? "cloud.sun.fill")
+                .font(.system(size: 16))
+                .symbolRenderingMode(now == nil ? .monochrome : .multicolor)
+                .foregroundStyle(.white.opacity(now == nil ? 0.6 : 0.85))
+                .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text([now.map { WeatherFormat.temperature($0.temperature) }, weather.city?.name ?? L.weather]
+                    .compactMap { $0 }.joined(separator: " "))
+                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                Text(detail(now)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
             }
-            Text(weather.city?.name ?? L.chooseCity)
+            .lineLimit(1)
         }
-        .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(.white.opacity(0.45))
         .onAppear { weather.refresh() }
         .accessibilityElement(children: .combine)
+    }
+
+    private func detail(_ now: Weather.Point?) -> String {
+        if let now { return WeatherCode.title(now.code) }
+        if weather.city == nil { return L.chooseCity }
+        return weather.failed ? L.weatherFailed : L.weatherLoading
     }
 }
 
@@ -495,8 +519,9 @@ struct WeatherPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(city.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                     Text(WeatherCode.title(now.code)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
-                        .minimumScaleFactor(0.85)
                 }
+                // Uzun shahar nomi o'ngdagi qiymatlar yonida kesilmasin.
+                .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
                 // O'lchangan qiymatlar: javob eskirgan bo'lsa ko'rsatilmaydi.
                 if snapshot.isFresh(at: date) { details(snapshot.forecast.current) }
@@ -527,11 +552,11 @@ struct WeatherPage: View {
                 Text(status(snapshot))
                 Spacer()
                 // Open-Meteo litsenziyasi (CC BY 4.0) ma'lumot ko'rsatilgan joyda havola qo'yishni talab qiladi.
-                Link("Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
+                Button("Open-Meteo.com") { NSWorkspace.shared.open(URL(string: "https://open-meteo.com/")!) }
+                    .buttonStyle(.plain)
             }
             .font(.system(size: 9.5))
             .foregroundStyle(.white.opacity(0.35))
-            .tint(.white.opacity(0.35))
             .frame(height: WeatherModule.footer, alignment: .bottom)
         }
     }

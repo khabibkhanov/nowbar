@@ -492,6 +492,8 @@ final class Island: ObservableObject {
 
     /// Bosh sahifadagi qatorlar soni.
     var activeCount: Int { min((hasTrack ? 1 : 0) + modules.active.count, Self.homeRows) }
+    /// Bosh sahifadagi oxirgi qator. Faol narsalar joyni to'ldirsa chiqmaydi: ular muhimroq.
+    var glance: (module: IslandModule, view: AnyView)? { activeCount < Self.homeRows ? modules.glance : nil }
 
     var showGuide: () -> Void = {}
     var showFeedback: () -> Void = {}
@@ -505,7 +507,7 @@ final class Island: ObservableObject {
         let player = Self.expandedBody + (showsLyrics ? Self.lyricsBody : 0)
         let body: CGFloat
         switch page {
-        case .home: body = Self.homeBody(rows: activeCount)
+        case .home: body = Self.homeBody(rows: max(activeCount, 1) + (glance == nil ? 0 : 1))
         case .settings: body = Self.settingsBody
         case .module(let id): body = Self.topGap + (modules[id]?.pageHeight ?? 0) + Self.bottomGap
         case .notice: body = Self.idleBody

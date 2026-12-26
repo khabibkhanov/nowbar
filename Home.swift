@@ -80,6 +80,10 @@ struct HomePage: View {
             }
             if island.hasTrack { gap; music }
             if island.activeCount == 0 { gap; nothing }
+            if let glance = island.glance {
+                gap
+                row(.module(glance.module.id)) { glance.view } text: { EmptyView() } trailing: { EmptyView() }
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Island.pad)
@@ -94,16 +98,9 @@ struct HomePage: View {
                 Text(ctx.date, format: .dateTime.hour().minute())
                     .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L.day(ctx.date))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.6))
-                    if let glance = island.modules.glance {
-                        glance.view
-                            .contentShape(Rectangle())
-                            .onTapGesture { island.page = .module(glance.module.id) }
-                    }
-                }
+                Text(L.day(ctx.date))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
                 Spacer()
                 if let battery = Battery.read() {
                     HStack(spacing: 4) {

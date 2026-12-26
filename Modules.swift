@@ -65,7 +65,8 @@ class IslandModule: ObservableObject, Identifiable {
     /// Modulning o'z sozlamalari (sozlamalar oynasida modul nomi ostida). nil - faqat yoqish tugmasi.
     var settings: AnyView? { nil }
 
-    /// Bosh sahifada sana ostidagi bir qatorlik ma'lumot (masalan, ob-havo). Bosilsa modul sahifasi ochiladi.
+    /// Bosh sahifadagi oddiy qatorning ichi (masalan, ob-havo): faol narsalardan keyin turadi, yopiq island'ga
+    /// va qaysi sahifa ochilishiga ta'sir qilmaydi. Bosilsa modul sahifasi ochiladi.
     var glance: AnyView? { nil }
 
     /// Dizaynni tekshirish rasmlari uchun namunaviy holat. Sozlamalarga yozilmaydi, tarmoqqa chiqmaydi.
@@ -112,7 +113,7 @@ final class Modules: ObservableObject {
 
     var pages: [IslandModule] { all.filter { $0.isOn && $0.pageHeight != nil } }
 
-    /// Sana ostiga bitta qator sig'adi: ro'yxatdagi birinchisi chiqadi.
+    /// Bosh sahifada bitta shunday qator bor: ro'yxatdagi birinchisi chiqadi.
     var glance: (module: IslandModule, view: AnyView)? {
         all.lazy.filter(\.isOn).compactMap { module in module.glance.map { (module, $0) } }.first
     }
