@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NowBar - Dynamic Island для Mac: Spotify, Яндекс Музыка, YouTube в вырезе экрана</title>
-<meta name="description" content="Бесплатный Dynamic Island для MacBook: показывает, что сейчас играет, вокруг выреза экрана. Spotify, Яндекс Музыка, YouTube и другие. Открытый код.">
+<title>NowBar - Dynamic Island для Mac: музыка, таймер, ИИ-агенты в вырезе экрана</title>
+<meta name="description" content="Бесплатный Dynamic Island для MacBook: музыка из Spotify, Яндекс Музыки и YouTube, таймер, ИИ-агенты, полка для файлов, календарь и другое в вырезе экрана. Открытый код.">
 <link rel="canonical" href="https://nowbar.renth.uz/ru/">
 <link rel="alternate" hreflang="uz" href="https://nowbar.renth.uz/">
 <link rel="alternate" hreflang="ru" href="https://nowbar.renth.uz/ru/">
@@ -16,14 +16,14 @@
 <meta property="og:locale" content="ru_RU">
 <meta property="og:url" content="https://nowbar.renth.uz/ru/">
 <meta property="og:title" content="NowBar - Dynamic Island для Mac">
-<meta property="og:description" content="Музыка, которая сейчас играет, всегда перед глазами - вокруг выреза экрана.">
+<meta property="og:description" content="Музыка, таймер, ИИ-агенты и файлы всегда под рукой - вокруг выреза экрана.">
 <meta property="og:image" content="https://nowbar.renth.uz/img/og.jpg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="NowBar: Dynamic Island вокруг выреза MacBook с играющей песней">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="NowBar - Dynamic Island для Mac">
-<meta name="twitter:description" content="Музыка всегда перед глазами - вокруг выреза экрана. Бесплатно, открытый код.">
+<meta name="twitter:description" content="Музыка, таймер, ИИ-агенты и файлы вокруг выреза экрана. Бесплатно, открытый код.">
 <meta name="twitter:image" content="https://nowbar.renth.uz/img/og.jpg">
 <link rel="apple-touch-icon" href="/img/icon.png">
 <script type="application/ld+json">
@@ -31,8 +31,8 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "NowBar",
-  "description": "Dynamic Island для выреза MacBook: показывает, что сейчас играет. Работает со Spotify, Apple Music, Яндекс Музыкой, YouTube и другими.",
-  "applicationCategory": "MultimediaApplication",
+  "description": "Dynamic Island для выреза MacBook: музыка, таймер фокуса, ИИ-агенты, полка для файлов, календарь, заметки и другое. Работает со Spotify, Apple Music, Яндекс Музыкой и YouTube.",
+  "applicationCategory": "UtilitiesApplication",
   "operatingSystem": "macOS 14+",
   "softwareVersion": "2.0.0",
   "url": "https://nowbar.renth.uz/ru/",
@@ -67,8 +67,8 @@
     <div class="hero-copy">
       <button type="button" class="try" id="try" aria-controls="nowbar">NowBar наверху работает, попробуйте</button>
       <p class="try-note">Песни в демо вымышленные и играют прямо на этой странице.</p>
-      <h1>Музыка <span class="accent">в вырезе</span> экрана.</h1>
-      <p class="lead">NowBar - бесплатный Dynamic Island для Mac. То, что сейчас играет, всегда перед глазами, а управление - в одно движение.</p>
+      <h1>Всё нужное <span class="accent">в вырезе</span> экрана.</h1>
+      <p class="lead">NowBar - бесплатный Dynamic Island для Mac. Музыка, таймер, ИИ-агенты и файлы в одном месте, а управление - в одно движение.</p>
       <div class="cta">
         <a class="btn" href="/download/NowBar.dmg">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>
@@ -91,7 +91,7 @@
       <div class="feature demo wide">
         <div class="scene s-lyrics" aria-hidden="true"><div class="isle"><div class="song"><img class="art" src="/img/demo/tram.svg" alt=""><span class="names"><b>Тёплый трамвай</b><span>Третий подъезд</span></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="roll"><div><p>Последний рейс, пустой вагон</p><p>Фонарь качает свет</p><p>Кондуктор спит, и город спит</p><p>А мне покоя нет</p></div></div></div></div>
         <h3>Текст песни</h3>
-        <p>Строка, которая звучит сейчас, идёт под плеером вместе с песней. Включается в настройках.</p>
+        <p>Строка, которая звучит сейчас, идёт вместе с песней в плеере или под закрытым вырезом. Включается в настройках.</p>
       </div>
       <div class="feature demo">
         <div class="scene s-apps" aria-hidden="true"><div class="isle closed"><span class="cycle"><img class="art" src="/img/demo/dawn.svg" alt=""><img class="art" src="/img/demo/tram.svg" alt=""><img class="art" src="/img/demo/window.svg" alt=""></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="cycle names-below"><b style="--c:#1ed760">Spotify</b><b style="--c:#ff4e45">YouTube</b><b style="--c:#fa5c73">Apple Music</b></div></div>
@@ -116,7 +116,7 @@
       <div class="feature demo">
         <div class="scene s-light" aria-hidden="true"><div class="isle closed"><img class="art" src="/img/demo/dawn.svg" alt=""><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="cycle two chip"><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3.4v17.2a1.2 1.2 0 0 0 1.83 1.02l13.9-8.6a1.2 1.2 0 0 0 0-2.04l-13.9-8.6A1.2 1.2 0 0 0 5 3.4Z"/></svg></span><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2.5h2.6A1.4 1.4 0 0 1 10 3.9v16.2a1.4 1.4 0 0 1-1.4 1.4H6a1.4 1.4 0 0 1-1.4-1.4V3.9A1.4 1.4 0 0 1 6 2.5Zm9.4 0H18a1.4 1.4 0 0 1 1.4 1.4v16.2a1.4 1.4 0 0 1-1.4 1.4h-2.6a1.4 1.4 0 0 1-1.4-1.4V3.9a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></span></div></div>
         <h3>Лёгкий</h3>
-        <p>Почти 0% CPU в фоне. Без музыки не виден, запускается вместе с Mac.</p>
+        <p>Выключенная функция не работает в фоне. Когда показывать нечего, NowBar не видно, а запускается он вместе с Mac.</p>
       </div>
       <div class="feature demo">
         <div class="scene s-update" aria-hidden="true"><div class="win"><div class="dots"><i></i><i></i><i></i></div><span class="ghost"><i></i><i></i><i></i></span><div class="btns"><span>Позже</span><span class="go">Установить</span></div></div></div>
@@ -126,26 +126,26 @@
       <div class="feature demo">
         <div class="scene s-fit" aria-hidden="true"><div class="isle closed"><img class="art" src="/img/demo/tram.svg" alt=""><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="cycle two names-below"><b>MacBook</b><b>iMac</b></div></div>
         <h3>Под ваш вырез</h3>
-        <p>Размер выреза каждого MacBook определяется автоматически. На Mac без выреза - по центру строки меню.</p>
+        <p>Размер выреза определяется сам. На Mac без выреза NowBar стоит по центру строки меню, а при нескольких экранах место выбираете вы.</p>
       </div>
     </div>
     <div class="apps"><span>Spotify</span><span>Yandex Music</span><span>YouTube</span><span>Apple Music</span><span>VK Музыка</span><span>SoundCloud</span><span>и другие</span></div>
   </section>
 
-  <section id="reja">
-    <p class="eyebrow">План 2.0.0</p>
+  <section id="yana">
+    <p class="eyebrow">Кроме музыки</p>
     <h2>В вырезе не только музыка</h2>
-    <p class="sub">Мы над этим работаем. В версии, которую можно скачать сейчас, этого ещё нет, и список может измениться.</p>
-    <div class="features planned">
+    <p class="sub">При первом запуске вы выбираете нужное. Каждую функцию можно включить или выключить в настройках в любой момент.</p>
+    <div class="features">
       <div class="feature demo plan">
         <div class="scene s-agent" aria-hidden="true"><div class="isle"><div class="cycle two"><div><b><i class="dot"></i>Claude Code</b><span>Запускает тесты</span></div><div><b><i class="dot ask"></i>Claude Code</b><span>Сделать коммит?</span></div></div><div class="btns"><span>Нет</span><span class="go">Разрешить</span></div></div></div>
         <h3>ИИ-агенты</h3>
-        <p>Claude Code, Codex, Gemini CLI или OpenCode просят разрешение - отвечаете прямо из выреза.</p>
+        <p>Claude Code или Codex просят разрешение - отвечаете прямо из выреза. Видно и сколько лимита израсходовано. Поддерживаются десять инструментов.</p>
       </div>
       <div class="feature demo plan">
         <div class="scene s-timer" aria-hidden="true"><div class="isle"><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="16"/></svg><span class="clock">24:<span class="secs"><span><i>59</i><i>58</i><i>57</i><i>56</i><i>55</i><i>54</i><i>53</i><i>52</i><i>51</i><i>50</i></span></span></span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2.5h2.6A1.4 1.4 0 0 1 10 3.9v16.2a1.4 1.4 0 0 1-1.4 1.4H6a1.4 1.4 0 0 1-1.4-1.4V3.9A1.4 1.4 0 0 1 6 2.5Zm9.4 0H18a1.4 1.4 0 0 1 1.4 1.4v16.2a1.4 1.4 0 0 1-1.4 1.4h-2.6a1.4 1.4 0 0 1-1.4-1.4V3.9a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></div></div>
         <h3>Таймер фокуса</h3>
-        <p>Оставшееся время видно рядом с вырезом.</p>
+        <p>Оставшееся время видно рядом с вырезом, в конце звучит сигнал. Длину фокуса и перерыва задаёте сами.</p>
       </div>
       <div class="feature demo plan">
         <div class="scene s-shelf" aria-hidden="true"><div class="isle"><span class="slot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l5 5v14H6Zm8 0v5h5"/></svg></span><span class="slot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4Zm0 11 5-5 4 4 3-3 4 4"/></svg></span><span class="slot drop"></span></div><span class="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l5 5v14H6Zm8 0v5h5"/></svg></span></div>
@@ -153,12 +153,22 @@
         <p>Бросьте файл в вырез, потом заберите где нужно или отправьте по AirDrop.</p>
       </div>
       <div class="feature demo plan">
-        <div class="scene s-battery" aria-hidden="true"><div class="isle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3.5A3.5 3.5 0 0 0 5 7c0 2 1.300 3.200 2.500 3.500V20h2.500V5M15.500 3.500A3.500 3.500 0 0 1 19 7c0 2-1.300 3.200-2.500 3.500V20H14V5"/></svg><b>AirPods</b><span class="cell"><i></i></span><span class="pct">82%</span></div></div>
-        <h3>Батарея и AirPods</h3>
-        <p>Короткое уведомление, когда заряд низкий или подключились AirPods.</p>
+        <div class="scene s-lock" aria-hidden="true"><span class="hour">9:41</span><div class="card"><div class="song"><img class="art" src="/img/demo/window.svg" alt=""><span class="names"><b>Window Seat</b><span>Slow Elevators</span></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="cycle two"><p>Somewhere over Spain</p><p>I keep trading little notes</p></div></div></div>
+        <h3>Плеер на экране блокировки</h3>
+        <p>Обложка, кнопки и текст песни видны, даже когда Mac заблокирован.</p>
+      </div>
+      <div class="feature demo plan">
+        <div class="scene s-battery" aria-hidden="true"><div class="isle"><div class="cycle two"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3.5A3.5 3.5 0 0 0 5 7c0 2 1.300 3.200 2.500 3.500V20h2.500V5M15.500 3.500A3.500 3.500 0 0 1 19 7c0 2-1.300 3.200-2.500 3.500V20H14V5"/></svg><b>AirPods</b><span class="cell"><i style="width:82%"></i></span><span class="pct">82%</span></div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6.500" y="2.500" width="11" height="19" rx="5.500"/><path d="M12 6.500v3"/></svg><b>Magic Mouse</b><span class="cell"><i style="width:45%"></i></span><span class="pct">45%</span></div></div></div></div>
+        <h3>Батарея и устройства</h3>
+        <p>Уведомление, когда наушники, мышь, клавиатура или геймпад подключились или разряжаются. Разрешение на Bluetooth не нужно.</p>
+      </div>
+      <div class="feature demo plan">
+        <div class="scene s-pins" aria-hidden="true"><div class="pins"><span><span class="eq"><i></i><i></i><i></i><i></i></span>Warm Tram</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13.500" r="8"/><path d="M12 13.500V9.500M9.500 2.500h5"/></svg>24:10</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 6h12v12H6ZM9 2.500V6m6-3.500V6M9 18v3.500m6-3.500v3.500M2.500 9H6m-3.500 6H6m12-6h3.500M18 15h3.500"/></svg>12%</span></div></div>
+        <h3>Закрепить в строке меню</h3>
+        <p>Песня, таймер или нагрузка CPU в строке меню: всегда или только когда активны.</p>
       </div>
     </div>
-    <div class="apps"><span>Всё активное на одном экране</span><span>Не давать Mac уснуть</span><span>История буфера</span><span>Заметки</span><span>Календарь</span><span>Состояние системы</span><span>Погода</span><span>Отдельное окно настроек</span><span>Несколько экранов</span></div>
+    <div class="apps"><span>Всё активное на главной</span><span>Календарь и вход во встречу</span><span>Заметки</span><span>История буфера</span><span>Погода</span><span>Состояние системы</span><span>Не давать Mac уснуть</span><span>Сочетание клавиш: ⌃⌥⌘N</span></div>
   </section>
 
   <section id="ornatish">
@@ -168,17 +178,24 @@
     <div class="steps">
       <div class="step"><div><h3>Скачайте</h3><p>Откройте DMG и перетащите <b>NowBar</b> в папку <b>Applications</b>.</p></div></div>
       <div class="step"><div><h3>Откройте и разрешите</h3><p>Если macOS предупредит: <b>Системные настройки → Конфиденциальность и безопасность</b> → внизу <b>Всё равно открыть</b>.</p></div></div>
-      <div class="step"><div><h3>Включите музыку</h3><p>Остров появится вокруг выреза. Наведите курсор - он раскроется.</p></div></div>
+      <div class="step"><div><h3>Выберите нужное</h3><p>Отметьте функции в первом окне и включите музыку. Наведите курсор на вырез - остров раскроется.</p></div></div>
     </div>
     <p class="sub brew" style="margin-top:22px">Через Homebrew: <code>brew tap khabibkhanov/tap &amp;&amp; brew trust --tap khabibkhanov/tap &amp;&amp; brew install --cask khabibkhanov/tap/nowbar</code></p>
   </section>
 
   <section id="maxfiylik">
     <p class="eyebrow">Приватность</p>
-    <h2>Ваша музыка остаётся у вас</h2>
+    <h2>Ваши данные остаются у вас</h2>
     <div class="privacy">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
-      <p><b>NowBar сам ничего не отправляет.</b> То, что вы слушаете, остаётся на вашем Mac. В интернет приложение выходит только чтобы проверить обновления. Текст песен по умолчанию выключен: если вы его включите, то, пока текст открыт (а со строкой под вырезом - для каждой песни), название, артист и длительность песни отправляются на lrclib.net. Если включить погоду, выбранный вами город запрашивается у open-meteo.com. Кроме этого отправляется лишь то, что вы сами напишете через «Отзыв», и по желанию техническая информация (версия, macOS, модель Mac) - форма заранее показывает, что именно. Код NowBar открыт: проверьте сами на <a href="https://github.com/khabibkhanov/nowbar">GitHub</a>.</p>
+      <div><p><b>NowBar сам ничего не отправляет.</b> Музыка, заметки, история буфера, файлы и календарь остаются на вашем Mac. В интернет приложение выходит только для этого:</p>
+      <ul>
+        <li><b>Обновления:</b> проверяет, есть ли новая версия.</li>
+        <li><b>Текст песен, если включите:</b> название, артист и длительность песни, текст которой показан, отправляются на lrclib.net. Если выбрать «Всегда» для строки под вырезом - данные каждой песни.</li>
+        <li><b>Погода, если включите:</b> город, который вы ввели, отправляется на open-meteo.com. Геопозиция не запрашивается.</li>
+        <li><b>Отзыв:</b> ваше сообщение и по желанию техническая информация (версия, macOS, модель Mac). Форма заранее показывает, что уйдёт.</li>
+      </ul>
+      <p>Состояние ИИ-агентов читается на самом Mac. Лимиты Claude NowBar узнаёт через команду <code>/usage</code> самого Claude Code и не читает ваши данные для входа. Код открыт: проверьте сами на <a href="https://github.com/khabibkhanov/nowbar">GitHub</a>.</p></div>
     </div>
   </section>
 
@@ -187,9 +204,10 @@
     <h2>Частые вопросы</h2>
     <div class="faq">
       <details><summary>Почему macOS предупреждает?</summary><p>NowBar не проходил платную проверку Apple (нотаризацию), поэтому macOS останавливает первый запуск. Откройте <b>Системные настройки → Конфиденциальность и безопасность</b> и нажмите внизу <b>Всё равно открыть</b>. Это делается один раз.</p></details>
-      <details><summary>Это безопасно?</summary><p>Код полностью открыт, его можно проверить на <a href="https://github.com/khabibkhanov/nowbar">GitHub</a>. Разрешений на запись экрана или слежение за клавиатурой он не просит. Каждое обновление подписано: если подпись не совпадает, NowBar его не установит.</p></details>
-      <details><summary>Работает ли на Mac без выреза?</summary><p>Да. Он появляется по центру строки меню. Нужна macOS 14 или новее, подходят и Apple Silicon, и Intel.</p></details>
-      <details><summary>Как удалить?</summary><p>Откройте NowBar, ⚙ → <b>Выйти</b>, затем перетащите его из Applications в корзину. Останутся только небольшие файлы настроек и кеша в <code>~/Library</code> с именем <code>uz.khabibkhanov.nowbar</code>.</p></details>
+      <details><summary>Это безопасно?</summary><p>Код полностью открыт, его можно проверить на <a href="https://github.com/khabibkhanov/nowbar">GitHub</a>. Разрешений на запись экрана или слежение за клавиатурой он не просит. Если включить календарь, macOS спросит разрешение на его чтение. Каждое обновление подписано: если подпись не совпадает, NowBar его не установит.</p></details>
+      <details><summary>Работает ли на Mac без выреза?</summary><p>Да. Он появляется в компактном виде по центру строки меню. Нужна macOS 14 или новее, подходят и Apple Silicon, и Intel.</p></details>
+      <details><summary>Как подключить ИИ-агентов?</summary><p>По умолчанию они выключены. На странице агентов видны инструменты, установленные на вашем Mac, включите нужные. NowBar добавит свой хук в настройки инструмента, а при выключении уберёт его. Claude Code, Codex, OpenCode, Qwen Code и Devin можно отвечать из выреза. У Antigravity, Gemini CLI, Copilot CLI, Amp и Cursor видно только состояние. Поддержка Copilot CLI, Qwen Code, Devin и Amp сделана по их документации и в реальной работе ещё не проверена.</p></details>
+      <details><summary>Как удалить?</summary><p>Если вы подключали ИИ-агентов, сначала выключите их. Затем откройте NowBar, ⚙ → <b>Выйти</b> и перетащите его из Applications в корзину. Настройки, кеш, заметки и файлы с полки останутся в <code>~/Library</code>: папка <code>Application Support/NowBar</code> и файлы с именем <code>uz.khabibkhanov.nowbar</code>.</p></details>
     </div>
   </section>
 
