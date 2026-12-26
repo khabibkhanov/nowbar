@@ -56,7 +56,8 @@ final class Lyrics: ObservableObject {
     /// Topilmagan qo'shiq bo'sh ro'yxat bo'lib saqlanadi: qayta so'ralmaydi.
     private var cache: [Song: [Line]] = [:]
     private var retryAt = Date.distantPast
-    private let session: URLSession = {
+    /// Tarmoqqa chiqadigan boshqa modullar ham shuni ishlatadi.
+    static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         // LRCLIB ilovalardan nomi va havolasini yozishni so'raydi.
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -122,7 +123,7 @@ final class Lyrics: ObservableObject {
         }
         song = new
         state = .loading
-        task = Task { @MainActor [weak self, session] in
+        task = Task { @MainActor [weak self, session = Self.session] in
             try? await Task.sleep(for: Self.settleDelay)
             guard !Task.isCancelled else { return }
             do {

@@ -94,9 +94,16 @@ struct HomePage: View {
                 Text(ctx.date, format: .dateTime.hour().minute())
                     .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
-                Text(L.day(ctx.date))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L.day(ctx.date))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.6))
+                    if let glance = island.modules.glance {
+                        glance.view
+                            .contentShape(Rectangle())
+                            .onTapGesture { island.page = .module(glance.module.id) }
+                    }
+                }
                 Spacer()
                 if let battery = Battery.read() {
                     HStack(spacing: 4) {
