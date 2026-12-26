@@ -79,6 +79,8 @@ class IslandModule: ObservableObject, Identifiable {
     }
 
     final func post(_ notice: Notice) { Modules.shared.notices.send(notice) }
+    /// Sozlamalar oynasini shu modul joyida ochadi.
+    final func openSettings() { Modules.shared.showSettings(self) }
 }
 
 final class Modules: ObservableObject {
@@ -89,6 +91,8 @@ final class Modules: ObservableObject {
 
     let all: [IslandModule]
     let notices = PassthroughSubject<Notice, Never>()
+    /// Sozlamalar oynasini modul joyida ochish (AppDelegate ulaydi).
+    var showSettings: (IslandModule) -> Void = { _ in }
     private var subscriptions = Set<AnyCancellable>()
 
     /// Bo'sh ro'yxat - namunaviy island (xush kelibsiz oynasi): haqiqiy taymer u yerda ko'rinmasin.

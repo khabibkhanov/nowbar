@@ -27,6 +27,7 @@ enum AssetRenderer {
             ("timer-collapsed", false, true, .player, false, true),
             ("timer-only", false, false, .player, false, true),
             ("notice", true, true, .notice, false, false),
+            ("more", true, true, .more, false, false),
         ]
         for state in states {
             let island = Island()
@@ -58,6 +59,14 @@ enum AssetRenderer {
                  scale: 2, to: dir.appendingPathComponent("module-\(module.id).png"))
         }
 
+        // Sozlamalar oynasi: settings-<bo'lim>.png.
+        for section in SettingsRoute.Section.allCases {
+            let route = SettingsRoute()
+            route.section = section
+            saveNative(SettingsWindow(player: player, island: Island(), route: route), size: SettingsWindow.size,
+                       to: dir.appendingPathComponent("settings-\(section).png"))
+        }
+
         // Ijtimoiy tarmoq va GitHub ulashish rasmi (og:image, social preview): 1280x640.
         let island = Island()
         island.hasTrack = true
@@ -68,6 +77,21 @@ enum AssetRenderer {
         // DMG oynasi foni (660x400): oddiy va Retina uchun, render-assets.sh bitta .tiff qiladi.
         save(DMGBackground(), scale: 1, to: dir.appendingPathComponent("dmg-bg.png"))
         save(DMGBackground(), scale: 2, to: dir.appendingPathComponent("dmg-bg@2x.png"))
+    }
+
+    /// ImageRenderer tizim elementlarini (tugma, ro'yxat) chiza olmaydi: ular ekranga chiqmaydigan oynada chiziladi.
+    @MainActor
+    private static func saveNative<V: View>(_ view: V, size: CGSize, to url: URL) {
+        _ = NSApplication.shared
+        let window = AppWindow.make(width: size.width) {} content: { _ in view }
+        window.setContentSize(size)
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5)) // ro'yxat qatorlari keyingi aylanishda joylashadi
+        guard let content = window.contentView?.superview,
+              let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        content.cacheDisplay(in: content.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        print("Saqlandi: \(url.lastPathComponent)")
     }
 
     @MainActor
