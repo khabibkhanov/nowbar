@@ -50,12 +50,23 @@ enum L {
     static var mute: String { t("Ovozni o'chirish", "Выключить звук", "Mute") }
     static var output: String { t("Ovoz chiqishi", "Вывод звука", "Sound output") }
 
+    static var lyrics: String { t("Qo'shiq matni", "Текст песни", "Lyrics") }
+    static var lyricsMissing: String {
+        t("Bu qo'shiqning matni topilmadi", "Текст этой песни не найден", "No lyrics found for this song")
+    }
+    static var lyricsFailed: String { t("Matnni yuklab bo'lmadi", "Не удалось загрузить текст", "Could not load the lyrics") }
+
     // Sozlamalar
     static var settings: String { t("Sozlamalar", "Настройки", "Settings") }
     static var back: String { t("Orqaga", "Назад", "Back") }
     static var color: String { t("Rang", "Цвет", "Color") }
     static var albumColor: String { t("Albomga mos", "Из обложки", "Album art") }
     static var appColor: String { t("Ilova rangi", "Цвет плеера", "Player app") }
+    static var lyricsNote: String {
+        t("Nomi, ijrochisi va davomiyligi onlayn matn xizmatiga yuboriladi",
+          "Название, артист и длительность уходят в онлайн-сервис текстов",
+          "Sends the title, artist and length to an online lyrics service")
+    }
     static var launchAtLogin: String {
         t("Kompyuter yonganda ishga tushsin", "Запускать при включении", "Start at login")
     }

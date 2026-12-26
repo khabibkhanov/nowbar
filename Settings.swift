@@ -8,6 +8,7 @@ struct IslandSettings: View {
     @ObservedObject var player: Player
     @ObservedObject var island: Island
     @ObservedObject private var language = Language.shared
+    @ObservedObject private var lyrics = Lyrics.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     private var version: String {
@@ -36,6 +37,24 @@ struct IslandSettings: View {
                 Segmented(options: [L.albumColor, L.appColor], selected: player.useAlbumColor ? 0 : 1,
                           accent: player.accent) { player.useAlbumColor = $0 == 0 }
             }
+
+            Color.clear.frame(height: 6)
+
+            row(L.lyrics) {
+                Toggle("", isOn: Binding(get: { lyrics.enabled }, set: lyrics.setEnabled))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .tint(player.accent)
+            }
+            // Yoqishdan oldin ham ko'rinadi: nima yuborilishi yashirin qolmasin.
+            Text(L.lyricsNote)
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.45))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: Island.settingsNote)
 
             Color.clear.frame(height: 6)
 

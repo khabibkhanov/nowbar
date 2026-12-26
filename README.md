@@ -23,10 +23,11 @@
 
 - Lives around the notch: album art and a live equalizer when collapsed, full controls when you hover.
 - Works with any app that reports "Now Playing" to macOS.
+- Synced lyrics under the player, from [LRCLIB](https://lrclib.net). Off by default.
 - Accent color follows the album art, or the player's own color (Spotify green, YouTube red, ...).
 - Starts at login, appears only while something is playing.
 - Updates itself in the background (Sparkle, EdDSA-signed).
-- Sends nothing. The only network traffic is the update check and feedback you choose to send.
+- Sends nothing on its own. The only network traffic is the update check, feedback you choose to send, and lyrics if you turn them on: LRCLIB then gets the title, artist and length of a song while its lyrics are open.
 
 Requires macOS 14 or later, Apple Silicon or Intel.
 
@@ -50,7 +51,7 @@ There are many notch apps. NowBar is a Dynamic Island for the notch that starts 
 |---|---|---|---|---|
 | Price | Free | Free | Paid | Paid |
 | Open source | Yes (MIT) | Yes | No | No |
-| Scope | Now playing today | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
+| Scope | Now playing with lyrics today | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
 
 If you want a file shelf, calendar or HUD replacements, the others are a better fit.
 If you want to see and control your music around the notch, with no setup, NowBar is for you.
@@ -68,6 +69,7 @@ Only the Xcode command line tools are needed (`swiftc`, `lipo`, `codesign`).
 | Path | What |
 |---|---|
 | `main.swift` | Player, island window and views, app delegate |
+| `Lyrics.swift` | LRCLIB lookup, LRC parser and the lyrics view |
 | `Settings.swift`, `Welcome.swift`, `Feedback.swift` | Settings page, first-run window, feedback form |
 | `Assets.swift`, `scripts/render-assets.sh` | Renders the app icon and website images |
 | `site/` | Website, `appcast.xml` |

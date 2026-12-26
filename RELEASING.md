@@ -12,4 +12,4 @@ Kalitni yo'qotmang: zaxira uchun `vendor/sparkle/bin/generate_keys --account now
 va faylni xavfsiz joyda saqlang (repo'ga qo'shmang). Kalitsiz eski foydalanuvchilarga yangilanish yuborib bo'lmaydi.
 
 Statistika: `./scripts/stats.sh` - versiyalar bo'yicha yuklab olishlar (DMG = yangi o'rnatish, zip = yangilanish)
-va [nowbar-feedback](https://github.com/khabibkhanov/nowbar-feedback) dagi ochiq fikrlar. Ilovaning o'zi hech qanday ma'lumot yubormaydi.
+va [nowbar-feedback](https://github.com/khabibkhanov/nowbar-feedback) dagi ochiq fikrlar. Ilovaning o'zi statistika yubormaydi.
