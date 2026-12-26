@@ -35,6 +35,9 @@ final class Shelf: ObservableObject {
     private let temporary: [String]
     private let queue = DispatchQueue(label: "nowbar.shelf", qos: .userInitiated)
     private let promises = OperationQueue()
+    private static let damaged = "shelf-damaged"
+    /// Eski ro'yxatni o'qib ham, chetga olib ham bo'lmasa ustidan yozilmaydi.
+    private var canSave = true
     private var list: URL { root.appendingPathComponent("shelf.json") }
     private var copies: URL { root.appendingPathComponent("Files", isDirectory: true) }
 
@@ -50,20 +53,30 @@ final class Shelf: ObservableObject {
     // MARK: Saqlash
 
     func load() {
-        guard let data = try? Data(contentsOf: list) else { return }
         // Ro'yxat o'qilmasa nusxalarga tegilmaydi: ular foydalanuvchining yagona nusxasi bo'lishi mumkin.
-        guard let saved = try? JSONDecoder().decode([Item].self, from: data) else { return }
-        items = saved
+        canSave = true
+        do {
+            items = try JSONDecoder().decode([Item].self, from: Data(contentsOf: list))
+        } catch CocoaError.fileReadNoSuchFile {
+            // birinchi marta
+        } catch {
+            let aside = root.appendingPathComponent("\(Self.damaged)-\(Int(Date().timeIntervalSince1970)).json")
+            canSave = (try? FileManager.default.moveItem(at: list, to: aside)) != nil
+        }
         purgeCopies()
     }
 
     private func save() {
+        guard canSave else { return }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try? JSONEncoder().encode(items).write(to: list, options: .atomic)
     }
 
     /// Ro'yxatda yo'q va muddati o'tgan nusxalarni o'chiradi.
     func purgeCopies(now: Date = Date()) {
+        // Chetga olingan ro'yxat bor: ro'yxatda yo'q nusxa o'shaniki bo'lishi mumkin.
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        guard canSave, !names.contains(where: { $0.hasPrefix(Self.damaged) }) else { return }
         let folders = try? FileManager.default.contentsOfDirectory(at: copies, includingPropertiesForKeys: [.contentModificationDateKey])
         for folder in folders ?? [] where !items.contains(where: { $0.id.uuidString == folder.lastPathComponent }) {
             let changed = try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
@@ -175,10 +188,15 @@ final class Shelf: ObservableObject {
 
     // MARK: Olib tashlash
 
-    /// Tokchadan oladi. O'z nusxamiz o'chadi, havola qilingan asl faylga tegilmaydi.
+    /// Tokchadan oladi. O'z nusxamiz Chiqindi qutisiga tushadi (u yagona nusxa bo'lishi mumkin), havola qilingan asl
+    /// faylga tegilmaydi.
     func remove(_ ids: Set<UUID>) {
         for item in items where ids.contains(item.id) && item.bookmark == nil {
-            try? FileManager.default.removeItem(at: copyFolder(item.id))
+            let folder = copyFolder(item.id)
+            for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+                try? FileManager.default.trashItem(at: file, resultingItemURL: nil)
+            }
+            rmdir(folder.path) // qutiga tushmagan bo'lsa papka bo'sh emas va joyida qoladi
         }
         forget(ids)
     }
@@ -764,8 +782,9 @@ extension L {
     static func shelfSelected(_ n: Int) -> String { t("\(n) ta tanlandi", "Выбрано: \(n)", "\(n) selected") }
     static var shelfSelectAll: String { t("Hammasini tanlash", "Выбрать все", "Select all") }
     static var shelfClear: String {
-        t("Tokchani tozalash (asl fayllar joyida qoladi)", "Очистить полку (сами файлы останутся на месте)",
-          "Clear the shelf (the original files stay where they are)")
+        t("Tokchani tozalash (asl fayllar joyida qoladi, nusxalar Chiqindi qutisiga tushadi)",
+          "Очистить полку (сами файлы останутся на месте, копии попадут в Корзину)",
+          "Clear the shelf (original files stay where they are, copies go to the Trash)")
     }
     static var shelfClearSelected: String {
         t("Tanlanganlarni tokchadan olish", "Убрать выбранные с полки", "Take the selected files off the shelf")

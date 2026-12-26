@@ -435,11 +435,12 @@ final class Island: ObservableObject {
         + 10 + control + bottomGap
     static let idleTile: CGFloat = 32
     static let idleBody = topGap + idleTile + bottomGap
-    // Bosh sahifa: har bir faol narsa (yoki "hech narsa") uchun qator, orasi homeGap.
+    // Bosh sahifa: soat qatori, keyin har bir faol narsa (yoki "hech narsa") uchun homeGap va qator.
+    static let homeClock: CGFloat = 40
     static let homeGap: CGFloat = 8
     static let homeRow: CGFloat = 42
     static func homeBody(rows: Int) -> CGFloat {
-        topGap + CGFloat(max(rows, 1)) * (homeGap + homeRow) - homeGap + bottomGap
+        topGap + homeClock + CGFloat(max(rows, 1)) * (homeGap + homeRow) + bottomGap
     }
     /// Bosh sahifaga sig'adigan qatorlar: qolganlari o'z sahifasida ko'rinadi.
     static let homeRows = 4
@@ -1798,11 +1799,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// O'zi ochiladigan xabar. Foydalanuvchi island bilan ishlayotgan bo'lsa sahifa uning qo'li ostida almashmaydi.
     private func show(_ notice: Notice) {
-        waitingNotice = nil
         guard !hovering, !hiddenInFullScreen else {
             if notice.waits { waitingNotice = notice }
             return
         }
+        if notice.waits { waitingNotice = nil }
         island.notice = notice
         peekMouse = NSEvent.mouseLocation
         showTemporarily(page: notice.page.map { .module($0) } ?? .notice, for: notice.duration)
@@ -1811,7 +1812,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Kursor island'dan ketdi yoki to'liq ekran yopildi: kutib turgan xabar endi chiqadi.
     private func showWaitingNotice() {
         guard let notice = waitingNotice, !hovering, !hiddenInFullScreen else { return }
-        show(notice)
+        waitingNotice = nil
+        if notice.isCurrent() { show(notice) }
     }
 
     /// Ovoz uchun ikki yo'l: ochiq island ustida scroll (trackpad yoki g'ildirak) va klaviatura tugmalari (HUD).

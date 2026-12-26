@@ -76,6 +76,20 @@ enum L {
     static var extras: String { t("Qo'shimcha", "Ещё", "Extras") }
     static var battery: String { t("Batareya", "Батарея", "Battery") }
     static var settings: String { t("Sozlamalar", "Настройки", "Settings") }
+    /// Interfeys tilidagi hafta kuni va sana: "shanba, 26-dekabr".
+    static func day(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: Language.shared.current.rawValue)
+        format.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+        return format.string(from: date)
+    }
+    static func greeting(_ date: Date) -> String {
+        switch Calendar.current.component(.hour, from: date) {
+        case 5..<12: return t("Xayrli tong", "Доброе утро", "Good morning")
+        case 12..<18: return t("Xayrli kun", "Добрый день", "Good afternoon")
+        default: return t("Xayrli kech", "Добрый вечер", "Good evening")
+        }
+    }
     static var home: String { t("Bosh sahifa", "Главная", "Home") }
     static var music: String { t("Musiqa", "Музыка", "Music") }
     static var color: String { t("Rang", "Цвет", "Color") }

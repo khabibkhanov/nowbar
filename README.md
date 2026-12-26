@@ -24,7 +24,7 @@
 - Lives around the notch: album art and a live equalizer when collapsed, full controls when you hover.
 - Works with any app that reports "Now Playing" to macOS.
 - Synced lyrics under the player, and a line under the closed notch if you like, from [LRCLIB](https://lrclib.net). Off by default.
-- A home page with everything that is active now. Switch pages with the icons beside the notch or a two-finger swipe.
+- A home page with the time, battery and everything that is active now. Switch pages with the icons beside the notch or a two-finger swipe.
 - Focus timer, keep-awake switch and battery notices.
 - Accent color follows the album art, or the player's own color (Spotify green, YouTube red, ...).
 - Starts at login, appears only while something is playing, a timer is running or there is a battery notice.

@@ -7,6 +7,17 @@ final class Battery {
     struct Status: Equatable {
         var percent: Int
         var pluggedIn: Bool
+
+        var symbol: String {
+            if pluggedIn { return "battery.100percent.bolt" }
+            switch percent {
+            case ...12: return "battery.0percent"
+            case ...37: return "battery.25percent"
+            case ...62: return "battery.50percent"
+            case ...87: return "battery.75percent"
+            default: return "battery.100percent"
+            }
+        }
     }
 
     enum Event: Equatable {

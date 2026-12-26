@@ -2,7 +2,7 @@
 
 ## 2.0.0
 
-- Home: the island is no longer only about music. Everything that is active now - music, timer - is on one page.
+- Home: the island is no longer only about music. Everything that is active now - music, timer - is on one page together with the time, date and battery.
 - Pages: icons beside the notch switch between home, music, timer and settings, and so does a two-finger swipe to the side. The island opens on what matters now: playing music first, then a running timer, otherwise home.
 - Focus timer: focus and break with your own lengths, a ring with the minutes left beside the notch, and a sound when time is up. The cup button keeps the Mac awake.
 - Battery notices: the island shows the charge when you connect the charger and warns at 20% and 10%.

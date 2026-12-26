@@ -215,6 +215,10 @@ final class Agenda: ObservableObject {
     @Published private(set) var hidden = Set(UserDefaults.standard.stringArray(forKey: hiddenKey) ?? [])
     /// Tadbirga oz qoldi yoki ruxsat kerak: sahifa o'zi ochilsin.
     var onAttention: () -> Void = {}
+    /// Sahifani ochishga sabab hali bor: ruxsat yo'q yoki tadbir hali boshlanmagan.
+    var needsAttention: Bool {
+        access != .granted || events.contains { !hidden.contains($0.calendarID) && $0.needsNotice(at: now()) }
+    }
 
     private let source: CalendarSource
     private let now: () -> Date
@@ -365,7 +369,8 @@ final class CalendarModule: IslandModule {
         super.init(id: "calendar", symbol: "calendar", defaultOn: false)
         subscription = agenda.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         // Oddiy xabar emas, sahifa: "Qo'shilish" va "Ruxsat berish" tugmalari shu yerda.
-        agenda.onAttention = { [weak self] in self?.post(Notice(duration: 8, page: "calendar", waits: true)) }
+        agenda.onAttention = { [weak self] in self?.post(Notice(duration: 8, page: "calendar", waits: true,
+                                                                  isCurrent: { self?.agenda.needsAttention ?? false })) }
     }
 
     override var title: String { L.calendar }
@@ -565,13 +570,6 @@ struct CalendarSettings: View {
 }
 
 extension L {
-    /// Interfeys tilidagi hafta kuni va sana: "shanba, 26-dekabr".
-    static func day(_ date: Date) -> String {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: Language.shared.current.rawValue)
-        format.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
-        return format.string(from: date)
-    }
     static var calendar: String { t("Kalendar", "Календарь", "Calendar") }
     static var today: String { t("Bugun", "Сегодня", "Today") }
     static var tomorrow: String { t("Ertaga", "Завтра", "Tomorrow") }

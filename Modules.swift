@@ -28,6 +28,8 @@ struct Notice {
     var page: String?
     /// Kursor island ustida yoki island to'liq ekranda yashirin bo'lsa, xabar yo'qolmaydi: imkon bo'lishi bilan chiqadi.
     var waits = false
+    /// Kutib turgan paytda ishi bitgan bo'lishi mumkin (javob berildi, tadbir boshlandi): unda chiqmaydi.
+    var isCurrent: () -> Bool = { true }
 }
 
 /// Island'dagi bitta qo'shimcha funksiya. Yangi funksiya: alohida faylda shu klassdan voris va `Modules.all` da bir qator.

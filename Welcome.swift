@@ -11,7 +11,7 @@ final class WelcomeController {
 
     func show() {
         if window == nil {
-            window = AppWindow.make(width: 460) { [weak self] in self?.window?.close() } content: { close in
+            window = AppWindow.make(width: WelcomeView.width) { [weak self] in self?.window?.close() } content: { close in
                 WelcomeView(onDone: close)
             }
         }
@@ -22,6 +22,8 @@ final class WelcomeController {
 
 struct WelcomeView: View {
     var onDone: () -> Void
+    /// Ochiq namunaviy island soyasi bilan sig'adi.
+    static let width = Island.expandedWidth + 60
 
     @StateObject private var player = Player()
     @StateObject private var island = Island(modules: Modules([]))
@@ -72,7 +74,7 @@ struct WelcomeView: View {
             }
             .padding(28)
         }
-        .frame(width: 460)
+        .frame(width: Self.width)
         .ignoresSafeArea() // demo sahna sarlavha ostigacha: oyna tugmalari soxta menu bar ustida turadi
         .onAppear {
             player.showDemo()

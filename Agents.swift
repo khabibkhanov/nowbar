@@ -342,6 +342,12 @@ struct AgentFiles {
         }
 
         // Answered in the terminal: closing the connection removes the request from the island.
+        // Yordamchi seans o'chsa asosiysi ishlayveradi.
+        function ended(id) {
+          busy.delete(id)
+          if (!parents.delete(id)) send("ended", id)
+        }
+
         function answered(id) {
           asks.get(id)?.destroy()
           asks.delete(id)
@@ -368,7 +374,7 @@ struct AgentFiles {
                 case "session.error":
                   if (p.error?.name === "MessageAbortedError") return stopped(p.sessionID, "idle")
                   return stopped(p.sessionID, "failed", { error: p.error?.data?.message ?? p.error?.name ?? "" })
-                case "session.deleted": return busy.delete(p.info?.id), send("ended", p.info?.id)
+                case "session.deleted": return ended(p.info?.id)
                 case "message.part.updated":
                   if (p.part?.type !== "tool") return
                   if (p.part.state?.status === "running") inputs.set(p.part.callID, p.part.state.input)
@@ -399,7 +405,7 @@ struct AgentFiles {
                   case "session.execution.succeeded": stopped(d.sessionID, "finished"); break
                   case "session.execution.interrupted": stopped(d.sessionID, "idle"); break
                   case "session.execution.failed": stopped(d.sessionID, "failed", { error: d.error?.message ?? "" }); break
-                  case "session.deleted": busy.delete(d.sessionID); send("ended", d.sessionID); break
+                  case "session.deleted": ended(d.sessionID); break
                   case "permission.asked":
                     ask(d.id, d, d.action, { resources: d.resources, message: d.message, ...d.metadata }, (decision) =>
                       ctx.permission.reply({ sessionID: d.sessionID, requestID: d.id, decision }))
@@ -773,6 +779,7 @@ final class AgentCenter: ObservableObject {
         guard let request = requests.first(where: { $0.id == id }) else { return }
         dismiss { $0.id == id }
         if let index = sessions.firstIndex(where: { $0.id == request.session }) { sessions[index].state = .waiting }
+        sort()
     }
 
     func clear() {
@@ -812,10 +819,15 @@ final class AgentCenter: ObservableObject {
         forgetProcesses()
     }
 
+    /// Birinchisi yopiq island'da va bosh sahifada ko'rinadi: kutayotgani oldinda.
+    private func sort() {
+        sessions.sort { ($0.state.rawValue, $1.changed) < ($1.state.rawValue, $0.changed) }
+    }
+
     private func store(_ session: AgentSession) {
         sessions.removeAll { $0.id == session.id }
         sessions.append(session)
-        sessions.sort { ($0.state.rawValue, $1.changed) < ($1.state.rawValue, $0.changed) }
+        sort()
         if sessions.count > Self.keptSessions, let old = sessions.lastIndex(where: { $0.state == .done }) {
             sessions.remove(at: old)
         }
@@ -865,7 +877,11 @@ final class AgentCenter: ObservableObject {
             let asked = requests.contains { $0.session == session.id }
             guard session.state == .waiting ? before != .waiting : asked else { return }
             if case .waiting = kind, asked { return }
-            post(Notice(duration: 8, page: "agents", waits: true))
+            post(Notice(duration: 8, page: "agents", waits: true, isCurrent: { [weak self] in
+                guard let self else { return false }
+                return self.requests.contains { $0.session == session.id }
+                    || self.sessions.contains { $0.id == session.id && $0.state == .waiting }
+            }))
         case .finished where requests.isEmpty: // so'rov ko'rinib turgan bo'lsa uni yopib qo'ymasin
             post(Notice(symbol: "checkmark.circle.fill", tint: .green, title: L.agentDone(session.tool.name),
                         text: session.project))

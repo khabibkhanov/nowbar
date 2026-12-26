@@ -103,11 +103,14 @@ final class Weather: ObservableObject {
         func hours(after date: Date) -> [Point] { forecast.hours.filter { $0.time > date } }
 
         /// Bugundan boshlab: kun shahar vaqti bilan tugaydi.
+        /// Soat o'zgaradigan kunda kun boshi bir soatga suriladi: hafta kuni kunning o'rtasidan olinadi.
+        static let noon: TimeInterval = 12 * 3600
+
         func days(from date: Date, in zone: TimeZone) -> [Point] {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = zone
             let today = calendar.startOfDay(for: date)
-            return forecast.days.filter { $0.time >= today }
+            return forecast.days.filter { $0.time + Self.noon >= today + Self.noon / 2 }
         }
     }
 
@@ -542,7 +545,7 @@ struct WeatherPage: View {
             Color.clear.frame(height: WeatherModule.gap)
 
             card(snapshot.days(from: date, in: city.zone).prefix(Self.days)) { day in
-                Text(WeatherFormat.weekday(day.time, city.zone)).foregroundStyle(.white.opacity(0.55))
+                Text(WeatherFormat.weekday(day.time + Weather.Snapshot.noon, city.zone)).foregroundStyle(.white.opacity(0.55))
                 icon(day, size: 13).frame(height: 16)
                 HStack(spacing: 4) {
                     Text(WeatherFormat.temperature(day.temperature)).foregroundStyle(.white)
