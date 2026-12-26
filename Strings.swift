@@ -56,7 +56,24 @@ enum L {
     }
     static var lyricsFailed: String { t("Matnni yuklab bo'lmadi", "Не удалось загрузить текст", "Could not load the lyrics") }
 
+    // Taymer va batareya
+    static var timer: String { t("Taymer", "Таймер", "Timer") }
+    static var focus: String { t("Fokus", "Фокус", "Focus") }
+    static var rest: String { t("Tanaffus", "Перерыв", "Break") }
+    static var focusDone: String { t("Fokus tugadi, dam oling", "Фокус окончен, отдохните", "Focus is over, take a break") }
+    static var restDone: String { t("Tanaffus tugadi", "Перерыв окончен", "Break is over") }
+    static var reset: String { t("Boshidan", "Сбросить", "Reset") }
+    static var skip: String { t("O'tkazib yuborish", "Пропустить", "Skip") }
+    static var keepAwake: String {
+        t("Mac uxlamasin (qopqoq yopilsa baribir uxlaydi)", "Не давать Mac уснуть (при закрытой крышке уснёт)",
+          "Keep the Mac awake (it still sleeps with the lid closed)")
+    }
+    static var charging: String { t("Zaryadlagich ulandi", "Зарядка подключена", "Charger connected") }
+    static var batteryLow: String { t("Batareya kam qoldi", "Низкий заряд", "Battery is low") }
+
     // Sozlamalar
+    static var extras: String { t("Qo'shimcha", "Дополнительно", "Extras") }
+    static var battery: String { t("Batareya", "Батарея", "Battery") }
     static var settings: String { t("Sozlamalar", "Настройки", "Settings") }
     static var back: String { t("Orqaga", "Назад", "Back") }
     static var color: String { t("Rang", "Цвет", "Color") }

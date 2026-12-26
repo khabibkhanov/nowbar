@@ -413,15 +413,19 @@ final class Island: ObservableObject {
     static let lyricsHeight: CGFloat = 54
     static let lyricsBody = lyricsGap + lyricsHeight
     // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), matn izohi, 10, amallar.
-    static let settingsRows: CGFloat = 6
+    static let settingsRows: CGFloat = 7
     static let settingsNote: CGFloat = 14
     static let settingsBody = topGap + control + 10 + settingsRows * control + (settingsRows - 1) * 6 + settingsNote
         + 10 + control + bottomGap
+    // Taymer: tanlov, timerGap, vaqt, timerGap, tugmalar. Pleyer bilan bir xil balandlikda.
+    static let timerGap: CGFloat = 8
+    static let timerDigits = expandedBody - topGap - (control + 4) - 2 * timerGap - control - bottomGap
+    static let timerBody = expandedBody
     static let idleTile: CGFloat = 32
     static let idleBody = topGap + idleTile + bottomGap
     static let maxBody = max(expandedBody + lyricsBody, settingsBody)
 
-    enum Page { case player, settings }
+    enum Page { case player, settings, timer, notice }
 
     @Published var expanded = false
     @Published var visible = false
@@ -445,6 +449,19 @@ final class Island: ObservableObject {
     @Published var hideInFullScreen = UserDefaults.standard.object(forKey: hideInFullScreenKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(hideInFullScreen, forKey: Self.hideInFullScreenKey) }
     }
+    private static let timerKey = "timerEnabled"
+    private static let batteryKey = "batteryNoticesEnabled"
+    /// Qo'shimcha funksiyalar sukut bo'yicha o'chiq: yoqilmaguncha island'da hech narsa o'zgarmaydi.
+    @Published var timerEnabled = UserDefaults.standard.bool(forKey: timerKey) {
+        didSet { UserDefaults.standard.set(timerEnabled, forKey: Self.timerKey) }
+    }
+    @Published var batteryNotices = UserDefaults.standard.bool(forKey: batteryKey) {
+        didSet { UserDefaults.standard.set(batteryNotices, forKey: Self.batteryKey) }
+    }
+    /// Taymer boshlangan (AppDelegate FocusTimer'dan ko'chiradi): yopiq island'da halqa turadi.
+    @Published var timerActive = false
+    /// `.notice` sahifasidagi xabar.
+    @Published var notice: Battery.Notice?
     var showGuide: () -> Void = {}
     var showFeedback: () -> Void = {}
 
@@ -454,7 +471,13 @@ final class Island: ObservableObject {
 
     var expandedSize: CGSize {
         let player = Self.expandedBody + (showsLyrics ? Self.lyricsBody : 0)
-        let body = page == .settings ? Self.settingsBody : (hasTrack ? player : Self.idleBody)
+        let body: CGFloat
+        switch page {
+        case .settings: body = Self.settingsBody
+        case .timer: body = Self.timerBody
+        case .notice: body = Self.idleBody
+        case .player: body = hasTrack ? player : Self.idleBody
+        }
         return CGSize(width: Self.expandedWidth, height: notch.height + body)
     }
 
@@ -707,6 +730,10 @@ struct IslandView: View {
                     Group {
                         if island.page == .settings {
                             IslandSettings(player: player, island: island)
+                        } else if island.page == .timer {
+                            TimerPage(island: island, accent: player.accent)
+                        } else if island.page == .notice, let notice = island.notice {
+                            noticeContent(notice)
                         } else if island.hasTrack {
                             expandedContent
                         } else {
@@ -718,7 +745,9 @@ struct IslandView: View {
                 // Muqova va ekvalayzer faqat pleyer sahifasida, qo'shiq bor paytda.
                 let showArt = island.hasTrack && island.page == .player
                 cover(in: size).opacity(showArt ? 1 : 0)
-                equalizer(in: size).opacity(showArt ? 1 : 0)
+                let showRing = island.timerActive && !island.expanded
+                equalizer(in: size).opacity(showArt && !showRing ? 1 : 0)
+                if showRing { timerWings(hasCover: showArt).transition(.opacity) }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipShape(shape)
@@ -731,6 +760,7 @@ struct IslandView: View {
         .animation(Self.morph, value: island.page)
         .animation(Self.morph, value: island.hasTrack)
         .animation(Self.morph, value: island.showsLyrics)
+        .animation(Self.morph, value: island.timerActive)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: island.visible)
         .animation(.easeInOut(duration: 0.4), value: player.accent)
         .onChange(of: island.expanded) { _, expanded in
@@ -768,6 +798,21 @@ struct IslandView: View {
             .frame(width: Island.eqWidth, height: 20)
             .scaleEffect(scale)
             .position(center)
+    }
+
+    /// Yopiq island'da taymer: o'ngda halqa, musiqa bo'lmasa chapda taymer belgisi.
+    private func timerWings(hasCover: Bool) -> some View {
+        ZStack {
+            if !hasCover {
+                Image(systemName: "timer")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(player.accent)
+                    .position(x: Island.ear + Island.wing / 2, y: island.notch.height / 2)
+            }
+            TimerRing(accent: player.accent)
+                .position(x: island.notchRightX + Island.wing / 2, y: island.notch.height / 2)
+        }
+        .allowsHitTesting(false)
     }
 
     /// Kengaygan holat foni: xiralashtirilgan muqova (Apple Music uslubi) yoki yashil nur.
@@ -850,14 +895,14 @@ struct IslandView: View {
             ZStack {
                 // O'yin tugmalari aniq o'rtada: ⚙ chap chetda, 🔊 o'ng chetda (simmetriya).
                 // Aralash va takrorlash faqat pleyer ularni bildirsa (Apple Music); Spotify bermaydi.
-                // Beshta tugma va matn tugmasi birga chiqsa oraliq torayadi: o'ngdagi ikki tugmaga joy qolsin.
-                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? (lyrics.enabled ? 14 : 20) : 30) {
+                // Beshta tugma va matn (yoki taymer) tugmasi birga chiqsa oraliq torayadi: chetdagi ikki tugmaga joy qolsin.
+                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? (lyrics.enabled || island.timerEnabled ? 14 : 20) : 30) {
                     if t.shuffleMode != 0 {
                         mode("shuffle", on: t.shuffleMode != 1, help: L.shuffle) { player.toggleShuffle() }
                     }
-                    control("backward.fill", 15) { player.previous() }
-                    control(t.isPlaying ? "pause.fill" : "play.fill", 21) { player.togglePlay() }
-                    control("forward.fill", 15) { player.next() }
+                    IslandControl(symbol: "backward.fill", size: 15) { player.previous() }
+                    IslandControl(symbol: t.isPlaying ? "pause.fill" : "play.fill", size: 21) { player.togglePlay() }
+                    IslandControl(symbol: "forward.fill", size: 15) { player.next() }
                     if t.repeatMode != 0 {
                         mode(t.repeatMode == 2 ? "repeat.1" : "repeat", on: t.repeatMode != 1, help: L.repeatMode) {
                             player.cycleRepeat()
@@ -866,6 +911,7 @@ struct IslandView: View {
                 }
                 HStack(spacing: 6) {
                     IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
+                    if island.timerEnabled { TimerButton(island: island, accent: player.accent) }
                     Spacer()
                     if lyrics.enabled, Lyrics.supports(t) {
                         IslandIconButton(symbol: "quote.bubble.fill", help: L.lyrics,
@@ -911,43 +957,49 @@ struct IslandView: View {
 
     /// Hech narsa qo'yilmaganda (faqat hover'da ko'rinadi): ishora va sozlamalarga yo'l.
     private var idleContent: some View {
+        messageRow("music.note", .white.opacity(0.7), L.nothingPlaying, L.playSomething) {
+            HStack(spacing: 6) {
+                if island.timerEnabled { TimerButton(island: island, accent: player.accent) }
+                IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
+            }
+        }
+    }
+
+    /// Zaryadlagich ulandi yoki batareya kam: bir necha soniyaga ochiladi.
+    private func noticeContent(_ notice: Battery.Notice) -> some View {
+        messageRow(notice.isLow ? "battery.25percent" : "bolt.fill", notice.isLow ? .red : .green,
+                   notice.isLow ? L.batteryLow : L.charging, "\(notice.percent)%") { EmptyView() }
+    }
+
+    /// Bir qatorli holat: belgi, sarlavha, izoh va o'ngda tugmalar.
+    private func messageRow<Trailing: View>(_ symbol: String, _ tint: Color, _ title: String, _ text: String,
+                                            @ViewBuilder trailing: () -> Trailing) -> some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: island.notch.height + Island.topGap)
             HStack(spacing: 10) {
-                Image(systemName: "music.note")
+                Image(systemName: symbol)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(tint)
                     .frame(width: Island.idleTile, height: Island.idleTile)
                     .background(.white.opacity(0.08),
                                 in: RoundedRectangle(cornerRadius: Island.coverRadius - 2, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L.nothingPlaying)
+                    Text(title)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text(L.playSomething)
+                    Text(text)
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.5))
                 }
+                .lineLimit(1)
                 Spacer()
-                IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
+                trailing()
             }
             .frame(height: Island.idleTile)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Island.pad)
         .frame(width: island.expandedSize.width, height: island.expandedSize.height)
-    }
-
-    private func control(_ symbol: String, _ size: CGFloat, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size))
-                .foregroundStyle(.white)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 30, height: Island.control)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
     }
 
     /// Aralash / takrorlash: o'yin tugmalari yonida kichik belgi, yoqilganda aksent rangda.
@@ -968,6 +1020,25 @@ struct IslandView: View {
     private func time(_ s: Double) -> String {
         let v = Int(max(0, s))
         return String(format: "%d:%02d", v / 60, v % 60)
+    }
+}
+
+/// O'rtadagi boshqaruv tugmasi (pleyer va taymer).
+struct IslandControl: View {
+    let symbol: String
+    let size: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size))
+                .foregroundStyle(.white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 30, height: Island.control)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -1143,11 +1214,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
     private var scrollMonitor: Any?
-    /// HUD ochilgandagi kursor joyi: kursor qimirlamaguncha island ostida qolgani hover hisoblanmaydi,
+    /// Island o'zi (ovoz, batareya, taymer) ochilgandagi kursor joyi: kursor qimirlamaguncha island ostida qolgani hover hisoblanmaydi,
     /// aks holda HUD yopilmay qolardi.
-    private var volumePeekMouse: NSPoint?
+    private var peekMouse: NSPoint?
     /// Klaviaturadan ovoz o'zgarganda island shuncha vaqt ochiq turadi.
     private static let volumePeekDuration: TimeInterval = 1.5
+    /// Batareya xabari va tugagan taymer shuncha vaqt ko'rinib turadi.
+    private static let noticeDuration: TimeInterval = 4
+    private static let timerDoneDuration: TimeInterval = 8
     private var lastMouse = NSPoint.zero
     private var lastMouseMove = Date.distantPast
     /// Island to'liq ekranda menyu satri bilan birga vaqtincha ko'rsatilganmi.
@@ -1207,6 +1281,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in self?.layoutPanel() }
 
         listenToVolume()
+        listenToExtras()
         player.start()
         startMouseTracking()
 
@@ -1361,9 +1436,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         syncVisible()
     }
 
-    /// Qo'shiq bo'lsa island doim ko'rinadi, bo'lmasa faqat ochiq paytda (hover yoki sozlamalar).
+    /// Qo'shiq (yoki yurayotgan taymer) bo'lsa island doim ko'rinadi, bo'lmasa faqat ochiq paytda (hover yoki sozlamalar).
     private func syncVisible() {
-        let visible = island.hasTrack || island.expanded
+        let visible = island.hasTrack || island.expanded || island.timerActive
         if island.visible != visible { island.visible = visible }
     }
 
@@ -1383,9 +1458,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         syncLyrics()
         if island.expanded != value { island.expanded = value }
         if !value, island.page != .player { island.page = .player }
-        if !value { volumePeekMouse = nil }
+        if !value { peekMouse = nil }
         panel.ignoresMouseEvents = !value
         syncVisible()
+    }
+
+    /// Taymer va batareya. Ikkalasi ham sozlamalarda yoqilgandagina ishlaydi.
+    private func listenToExtras() {
+        let timer = FocusTimer.shared
+        timer.onFinish = { [weak self] in
+            NSSound(named: "Glass")?.play() // to'liq ekranda island yashirin bo'lsa ham eshitiladi
+            self?.showNotice(.timer, for: Self.timerDoneDuration)
+        }
+        timer.$endsAt.combineLatest(timer.$paused)
+            .map { $0 != nil || $1 != nil }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] active in
+                guard let self else { return }
+                if self.island.timerActive != active { self.island.timerActive = active }
+                self.syncVisible()
+            }
+            .store(in: &subscriptions)
+        island.$timerEnabled
+            .filter { !$0 }
+            .sink { _ in
+                timer.reset()
+                KeepAwake.shared.set(false)
+            }
+            .store(in: &subscriptions)
+
+        island.$batteryNotices
+            .sink { $0 ? Battery.shared.start() : Battery.shared.stop() }
+            .store(in: &subscriptions)
+        Battery.shared.notices
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notice in
+                self?.island.notice = notice
+                self?.showNotice(.notice, for: Self.noticeDuration)
+            }
+            .store(in: &subscriptions)
+    }
+
+    /// O'zi ochiladigan xabar. Foydalanuvchi island bilan ishlayotgan bo'lsa sahifa uning qo'li ostida almashmaydi.
+    private func showNotice(_ page: Island.Page, for duration: TimeInterval) {
+        guard !hovering, !hiddenInFullScreen else { return }
+        peekMouse = NSEvent.mouseLocation
+        showTemporarily(page: page, for: duration)
     }
 
     /// Ovoz uchun ikki yo'l: ochiq island ustida scroll (trackpad yoki g'ildirak) va klaviatura tugmalari (HUD).
@@ -1408,7 +1526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Faqat yopiq island uchun HUD. Ochiq island'da progress joyida qoladi, 🔊 belgisi darajani ko'rsatadi:
                 // aks holda har tugma bosilganda progress harakatsiz ovoz yo'lagiga almashib, "qotgandek" ko'rinardi.
                 guard let self, self.island.hasTrack, !self.island.expanded, !self.hiddenInFullScreen else { return }
-                self.volumePeekMouse = NSEvent.mouseLocation
+                self.peekMouse = NSEvent.mouseLocation
                 self.showTemporarily(page: .player, for: Self.volumePeekDuration)
                 self.island.volumeNudge += 1
             }
@@ -1470,9 +1588,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if island.expanded { rect = rect.insetBy(dx: -6, dy: -6) }
 
         let mouse = NSEvent.mouseLocation
-        if let peek = volumePeekMouse {
+        if let peek = peekMouse {
             guard mouse != peek else { return }
-            volumePeekMouse = nil
+            peekMouse = nil
         }
         followMenuBar(mouse)
         var inside = !hiddenInFullScreen && rect.contains(mouse)
@@ -1481,6 +1599,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if inside != hovering {
             hovering = inside
             peek?.cancel()
+            if inside, !island.expanded || island.page == .notice {
+                // Musiqa yo'q, taymer yurayapti: kursor olib borilganda taymerning o'zi ochiladi.
+                island.page = !island.hasTrack && island.timerActive ? .timer : .player
+            }
             setExpanded(inside)
         }
     }

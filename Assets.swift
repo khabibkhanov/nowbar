@@ -13,13 +13,17 @@ enum AssetRenderer {
 
         let player = Player()
         player.showDemo()
-        // Saytga collapsed va expanded ketadi; lyrics, settings va idle dizaynni tekshirish uchun.
-        let states: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page, lyrics: Bool)] = [
-            ("collapsed", false, true, .player, false),
-            ("expanded", true, true, .player, false),
-            ("lyrics", true, true, .player, true),
-            ("settings", true, true, .settings, false),
-            ("idle", true, false, .player, false),
+        // Saytga collapsed va expanded ketadi; qolganlari dizaynni tekshirish uchun.
+        let states: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page, lyrics: Bool, timer: Bool)] = [
+            ("collapsed", false, true, .player, false, false),
+            ("expanded", true, true, .player, false, false),
+            ("lyrics", true, true, .player, true, false),
+            ("settings", true, true, .settings, false, false),
+            ("idle", true, false, .player, false, false),
+            ("timer", true, true, .timer, false, true),
+            ("timer-collapsed", false, true, .player, false, true),
+            ("timer-only", false, false, .player, false, true),
+            ("notice", true, true, .notice, false, false),
         ]
         for state in states {
             let island = Island()
@@ -29,6 +33,9 @@ enum AssetRenderer {
             island.expanded = state.expanded
             island.showsLyrics = state.lyrics
             Lyrics.shared.showDemo(enabled: state.lyrics)
+            FocusTimer.shared.showDemo(running: state.timer)
+            island.timerActive = state.timer
+            island.notice = .charging(92)
             let height = state.expanded ? island.expandedSize.height + 70 : 120
             let shot = DemoStage(player: player, island: island, animated: false)
                 .frame(width: 560, height: height)

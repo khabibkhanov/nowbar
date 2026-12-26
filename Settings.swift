@@ -11,6 +11,8 @@ struct IslandSettings: View {
     @ObservedObject private var lyrics = Lyrics.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
+    private let hasBattery = Battery.read() != nil
+
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     }
@@ -55,6 +57,15 @@ struct IslandSettings: View {
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: Island.settingsNote)
+
+            Color.clear.frame(height: 6)
+
+            row(L.extras) {
+                HStack(spacing: 6) {
+                    chip(L.timer, "timer", on: $island.timerEnabled)
+                    if hasBattery { chip(L.battery, "bolt.fill", on: $island.batteryNotices) }
+                }
+            }
 
             Color.clear.frame(height: 6)
 
@@ -115,6 +126,11 @@ struct IslandSettings: View {
         .frame(width: island.expandedSize.width, height: island.expandedSize.height)
     }
 
+    /// Qo'shimcha funksiya tugmasi: har biriga alohida qator ochilmaydi, sozlamalar ixcham qoladi.
+    private func chip(_ title: String, _ symbol: String, on: Binding<Bool>) -> some View {
+        IslandPill(title: title, symbol: symbol, highlight: on.wrappedValue ? player.accent : nil) { on.wrappedValue.toggle() }
+    }
+
     private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         HStack {
             Text(title)
@@ -156,6 +172,8 @@ struct IslandIconButton: View {
 struct IslandPill: View {
     let title: String
     let symbol: String
+    /// Yoqilgan holat: fon shu rangda, matn qora (Segmented'dagi tanlov kabi).
+    var highlight: Color? = nil
     let action: () -> Void
 
     var body: some View {
@@ -164,10 +182,10 @@ struct IslandPill: View {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
                 Text(title).font(.system(size: 11.5, weight: .medium))
             }
-            .foregroundStyle(.white.opacity(0.85))
+            .foregroundStyle(highlight == nil ? .white.opacity(0.85) : .black)
             .padding(.horizontal, 10)
             .frame(height: Island.control)
-            .background(.white.opacity(0.1), in: Capsule())
+            .background(highlight ?? .white.opacity(0.1), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
