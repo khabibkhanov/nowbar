@@ -2,12 +2,12 @@
 
 ## 2.0.0
 
-NowBar is now a full Dynamic Island for the notch: music is one part of it. Music, the timer, battery and headphone notices are on by default; turn the rest on in settings.
+NowBar is now a full Dynamic Island for the notch: music is one part of it. Music, the timer, battery notices and connected devices are on by default. Everything else, such as the lock screen player, calendar, weather, notes, clipboard history and AI agents, is optional: switch each one on or off in settings.
 
 - Home: the time, a greeting, the date, battery and everything that is active now on one page.
 - Pages: icons beside the notch or a two-finger swipe to the side switch between them. The island opens on what matters now: something waiting for you first, then a running timer or the music. The open island is wider.
 - Settings window: all options in one place. Open it from the island's settings page or by opening NowBar again. Drag pages into the order you like.
-- AI agents: see when Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Cursor, Copilot CLI, Qwen Code, Devin or Amp is working or done, and answer Claude Code, Codex, OpenCode, Qwen Code and Devin permission requests from the notch. Only the ones installed on your Mac are listed.
+- AI agents: see when Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Cursor, Copilot CLI, Qwen Code, Devin or Amp is working or done, and answer Claude Code, Codex, OpenCode, Qwen Code and Devin permission requests from the notch. Only the ones installed on your Mac are listed. Copilot CLI, Qwen Code, Devin and Amp were built from their official documentation and not yet tried in a real session: if one misbehaves, turn it off on the agents page and tell us.
 - AI usage limits: how much of the Claude Code and Codex limits is used and when they reset, with a warning at 90%. Claude's number covers the terminal and the Claude app.
 - Keyboard shortcut: Control-Option-Command-N opens NowBar from anywhere, arrows switch pages, Esc closes. Change it, pick a page or turn it off in settings.
 - First-run window: choose the features you need. If you update from 1.x it is offered once and keeps your settings.

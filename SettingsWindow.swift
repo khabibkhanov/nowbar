@@ -204,7 +204,8 @@ struct SettingsWindow: View {
         .scrollContentBackground(.hidden)
     }
 
-    private static let donation = URL(string: "https://taps.so/insmooniac")!
+    /// Donat sahifasi. nil - qator ko'rinmaydi: https://taps.so/insmooniac hali pul qabul qilmaydi, yoqilgach shu yerga yoziladi.
+    private static let donation: URL? = nil
 
     private var about: some View {
         Form {
@@ -224,15 +225,17 @@ struct SettingsWindow: View {
                 LabeledContent(L.feedback) { Button(L.write) { island.showFeedback() } }
                 LabeledContent(L.guide) { Button(L.open) { island.showGuide() } }
             }
-            Section {
-                LabeledContent {
-                    Button(L.open) { NSWorkspace.shared.open(Self.donation) }
-                } label: {
-                    HStack(spacing: 10) {
-                        if let icon = NSImage(named: "taps-icon") {
-                            Image(nsImage: icon).resizable().interpolation(.high).frame(width: 24, height: 24).clipShape(Circle())
+            if let donation = Self.donation {
+                Section {
+                    LabeledContent {
+                        Button(L.open) { NSWorkspace.shared.open(donation) }
+                    } label: {
+                        HStack(spacing: 10) {
+                            if let icon = NSImage(named: "taps-icon") {
+                                Image(nsImage: icon).resizable().interpolation(.high).frame(width: 24, height: 24).clipShape(Circle())
+                            }
+                            Text(L.donate)
                         }
-                        Text(L.donate)
                     }
                 }
             }
