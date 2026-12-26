@@ -1,6 +1,7 @@
 // nowbar.renth.uz - Cloudflare Worker.
 // Statik sayt (site/) Cloudflare tomonidan to'g'ridan-to'g'ri beriladi; Worker faqat /api/* uchun ishlaydi.
 // POST /api/feedback - NowBar ilovasidagi "Fikr bildirish" formasidan keladi va private repo'da issue ochadi.
+// Saytdagi forma ham shu yerga yuboradi (source: 'site').
 // GitHub token faqat Worker secret'ida (GITHUB_TOKEN): fine-grained, faqat nowbar-feedback, "Issues: Read and write".
 
 const REPO = 'khabibkhanov/nowbar-feedback';
@@ -40,12 +41,18 @@ const json = (status, body) => Response.json(body, { status });
 async function feedback(request, env) {
   if (request.method !== 'POST') return json(405, { error: 'Faqat POST' });
 
+  // Brauzer Origin'ni o'zi qo'yadi: boshqa saytlardagi formalar o'tmaydi. Ilova uni yubormaydi.
+  const origin = request.headers.get('Origin');
+  if (origin && origin !== new URL(request.url).origin) return json(403, { error: 'Ruxsat yo\'q' });
+
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  if (rateLimited(ip)) return json(429, { error: "Juda ko'p xabar. Birozdan keyin urinib ko'ring." });
+  const { success } = await env.FEEDBACK_LIMIT.limit({ key: ip }); // barcha isolate'lar uchun umumiy, daqiqalik
+  if (!success || rateLimited(ip)) return json(429, { error: "Juda ko'p xabar. Birozdan keyin urinib ko'ring." });
 
   let body;
   try { body = await request.json(); } catch { return json(400, { error: "Xabar noto'g'ri" }); }
-  const { type, message, contact, diagnostics } = body || {};
+  const { type, message, contact, diagnostics, source, website } = body || {};
+  if (website) return json(201, { ok: true }); // odamga ko'rinmaydigan maydon: uni faqat botlar to'ldiradi
   const kind = TYPES[type];
   const diag = validDiagnostics(diagnostics);
   if (!kind || typeof message !== 'string' || message.trim().length < 3 || message.length > 5000
@@ -64,7 +71,7 @@ async function feedback(request, env) {
     for (const [k, v] of diagEntries) lines.push(`| ${defuse(k)} | ${defuse(v).replace(/\|/g, '\\|')} |`);
     lines.push('', '</details>');
   }
-  lines.push('', '_NowBar ilovasidagi "Fikr bildirish" orqali yuborildi._');
+  lines.push('', source === 'site' ? '_NowBar saytidagi forma orqali yuborildi._' : '_NowBar ilovasidagi "Fikr bildirish" orqali yuborildi._');
 
   const gh = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
     method: 'POST',

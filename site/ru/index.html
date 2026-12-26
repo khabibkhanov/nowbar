@@ -49,6 +49,7 @@
 <link rel="icon" href="/favicon.png">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/island.css">
+<link rel="stylesheet" href="/sections.css">
 </head>
 <body>
 <header class="menubar">
@@ -87,38 +88,77 @@
     <p class="eyebrow">Возможности</p>
     <h2>Маленький, но всё на месте</h2>
     <div class="features">
-      <div class="feature">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      <div class="feature demo wide">
+        <div class="scene s-lyrics" aria-hidden="true"><div class="isle"><div class="song"><img class="art" src="/img/demo/tram.svg" alt=""><span class="names"><b>Тёплый трамвай</b><span>Третий подъезд</span></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="roll"><div><p>Последний рейс, пустой вагон</p><p>Фонарь качает свет</p><p>Кондуктор спит, и город спит</p><p>А мне покоя нет</p></div></div></div></div>
+        <h3>Текст песни</h3>
+        <p>Строка, которая звучит сейчас, идёт под плеером вместе с песней. Включается в настройках.</p>
+      </div>
+      <div class="feature demo">
+        <div class="scene s-apps" aria-hidden="true"><div class="isle closed"><span class="cycle"><img class="art" src="/img/demo/dawn.svg" alt=""><img class="art" src="/img/demo/tram.svg" alt=""><img class="art" src="/img/demo/window.svg" alt=""></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="cycle names-below"><b style="--c:#1ed760">Spotify</b><b style="--c:#ff4e45">YouTube</b><b style="--c:#fa5c73">Apple Music</b></div></div>
         <h3>Любой плеер</h3>
         <p>Spotify, Яндекс Музыка, YouTube, Apple Music - что бы ни играло в macOS, это будет видно.</p>
       </div>
-      <div class="feature">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 1 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.3A5.6 5.6 0 0 0 22 10c0-4.4-4.5-8-10-8Z"/></svg></div>
+      <div class="feature demo">
+        <div class="scene s-colors" aria-hidden="true"><div class="isle"><div class="cycle"><div class="layer" style="--c:#f27983"><div class="song"><img class="art" src="/img/demo/dawn.svg" alt=""><span class="names"><b>Dawn</b><span>Seventh Floor</span></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="bar"><i></i></div></div><div class="layer" style="--c:#7a7dff"><div class="song"><img class="art" src="/img/demo/tram.svg" alt=""><span class="names"><b>Warm Tram</b><span>Third Entrance</span></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="bar"><i></i></div></div><div class="layer" style="--c:#24f2ea"><div class="song"><img class="art" src="/img/demo/window.svg" alt=""><span class="names"><b>Window Seat</b><span>Slow Elevators</span></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="bar"><i></i></div></div></div></div></div>
         <h3>В цвет обложки</h3>
         <p>Цвет меняется под обложку каждой песни. Или в цвет плеера: Spotify зелёный, YouTube красный.</p>
       </div>
-      <div class="feature">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg></div>
-        <h3>Лёгкий</h3>
-        <p>Почти 0% CPU в фоне. Без музыки не виден, запускается вместе с Mac.</p>
-      </div>
-      <div class="feature">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+      <div class="feature demo">
+        <div class="scene s-controls" aria-hidden="true"><div class="isle"><div class="song"><img class="art" src="/img/demo/tram.svg" alt=""><span class="ghost"><i></i><i></i></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="bar"><i></i></div><div class="keys"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 5.6v12.8a.8.8 0 0 1-1.25.66L1.4 12.66a.8.8 0 0 1 0-1.32l9.35-6.4A.8.8 0 0 1 12 5.6Zm11 0v12.8a.8.8 0 0 1-1.25.66l-9.35-6.4a.8.8 0 0 1 0-1.32l9.35-6.4A.8.8 0 0 1 23 5.6Z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2.5h2.6A1.4 1.4 0 0 1 10 3.9v16.2a1.4 1.4 0 0 1-1.4 1.4H6a1.4 1.4 0 0 1-1.4-1.4V3.9A1.4 1.4 0 0 1 6 2.5Zm9.4 0H18a1.4 1.4 0 0 1 1.4 1.4v16.2a1.4 1.4 0 0 1-1.4 1.4h-2.6a1.4 1.4 0 0 1-1.4-1.4V3.9a1.4 1.4 0 0 1 1.4-1.4Z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 5.6v12.8a.8.8 0 0 0 1.25.66l9.35-6.4a.8.8 0 0 0 0-1.32l-9.35-6.4A.8.8 0 0 0 12 5.6Zm-11 0v12.8a.8.8 0 0 0 1.25.66l9.35-6.4a.8.8 0 0 0 0-1.32l-9.35-6.4A.8.8 0 0 0 1 5.6Z"/></svg></div></div><svg class="cursor" viewBox="0 0 24 24"><path d="M5 2.5v17l4.6-4.4 2.8 6.4 3-1.3-2.8-6.3h6.4Z" fill="#000" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
         <h3>Управление в одно движение</h3>
         <p>Пауза, следующий, предыдущий и перемотка нажатием на полосу.</p>
       </div>
-      <div class="feature">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div>
-        <h3>Обновляется сам</h3>
-        <p>Новая версия скачивается в фоне и ставится, когда ничего не играет. Нажимать ничего не нужно.</p>
+      <div class="feature demo">
+        <div class="scene s-volume" aria-hidden="true"><div class="isle"><div class="song"><img class="art" src="/img/demo/window.svg" alt=""><span class="ghost"><i></i><i></i></span><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="level"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 5 6.5 9H3v6h3.5L11 19z" fill="currentColor" stroke-linejoin="round"/><path d="M15 9.5a4 4 0 0 1 0 5M17.8 7a7.5 7.5 0 0 1 0 10"/></svg><div class="bar"><i></i></div></div></div><div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M11 5 6.5 9H3v6h3.5L11 19z" fill="currentColor" stroke-linejoin="round"/><path d="M15 9.5a4 4 0 0 1 0 5M17.8 7a7.5 7.5 0 0 1 0 10"/></svg></div></div>
+        <h3>Громкость и вывод</h3>
+        <p>Нажмите клавишу громкости - уровень появится в вырезе. Здесь же выбираются динамики или наушники.</p>
       </div>
-      <div class="feature">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+      <div class="feature demo">
+        <div class="scene s-light" aria-hidden="true"><div class="isle closed"><img class="art" src="/img/demo/dawn.svg" alt=""><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="cycle two chip"><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3.4v17.2a1.2 1.2 0 0 0 1.83 1.02l13.9-8.6a1.2 1.2 0 0 0 0-2.04l-13.9-8.6A1.2 1.2 0 0 0 5 3.4Z"/></svg></span><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2.5h2.6A1.4 1.4 0 0 1 10 3.9v16.2a1.4 1.4 0 0 1-1.4 1.4H6a1.4 1.4 0 0 1-1.4-1.4V3.9A1.4 1.4 0 0 1 6 2.5Zm9.4 0H18a1.4 1.4 0 0 1 1.4 1.4v16.2a1.4 1.4 0 0 1-1.4 1.4h-2.6a1.4 1.4 0 0 1-1.4-1.4V3.9a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></span></div></div>
+        <h3>Лёгкий</h3>
+        <p>Почти 0% CPU в фоне. Без музыки не виден, запускается вместе с Mac.</p>
+      </div>
+      <div class="feature demo">
+        <div class="scene s-update" aria-hidden="true"><div class="win"><div class="dots"><i></i><i></i><i></i></div><span class="ghost"><i></i><i></i><i></i></span><div class="btns"><span>Позже</span><span class="go">Установить</span></div></div></div>
+        <h3>Обновляется сам</h3>
+        <p>Новая версия скачивается в фоне. NowBar показывает, что изменилось, а вы выбираете: установить сейчас или позже.</p>
+      </div>
+      <div class="feature demo">
+        <div class="scene s-fit" aria-hidden="true"><div class="isle closed"><img class="art" src="/img/demo/tram.svg" alt=""><span class="eq"><i></i><i></i><i></i><i></i></span></div><div class="cycle two names-below"><b>MacBook</b><b>iMac</b></div></div>
         <h3>Под ваш вырез</h3>
         <p>Размер выреза каждого MacBook определяется автоматически. На Mac без выреза - по центру строки меню.</p>
       </div>
     </div>
     <div class="apps"><span>Spotify</span><span>Yandex Music</span><span>YouTube</span><span>Apple Music</span><span>VK Музыка</span><span>SoundCloud</span><span>и другие</span></div>
+  </section>
+
+  <section id="reja">
+    <p class="eyebrow">План 2.0.0</p>
+    <h2>В вырезе не только музыка</h2>
+    <p class="sub">Мы над этим работаем. В версии, которую можно скачать сейчас, этого ещё нет, и список может измениться.</p>
+    <div class="features planned">
+      <div class="feature demo plan">
+        <div class="scene s-agent" aria-hidden="true"><div class="isle"><div class="cycle two"><div><b><i class="dot"></i>Claude Code</b><span>Запускает тесты</span></div><div><b><i class="dot ask"></i>Claude Code</b><span>Сделать коммит?</span></div></div><div class="btns"><span>Нет</span><span class="go">Разрешить</span></div></div></div>
+        <h3>ИИ-агенты</h3>
+        <p>Claude Code, Codex, Gemini CLI или OpenCode просят разрешение - отвечаете прямо из выреза.</p>
+      </div>
+      <div class="feature demo plan">
+        <div class="scene s-timer" aria-hidden="true"><div class="isle"><svg class="ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="16"/></svg><span class="clock">24:<span class="secs"><span><i>59</i><i>58</i><i>57</i><i>56</i><i>55</i><i>54</i><i>53</i><i>52</i><i>51</i><i>50</i></span></span></span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 2.5h2.6A1.4 1.4 0 0 1 10 3.9v16.2a1.4 1.4 0 0 1-1.4 1.4H6a1.4 1.4 0 0 1-1.4-1.4V3.9A1.4 1.4 0 0 1 6 2.5Zm9.4 0H18a1.4 1.4 0 0 1 1.4 1.4v16.2a1.4 1.4 0 0 1-1.4 1.4h-2.6a1.4 1.4 0 0 1-1.4-1.4V3.9a1.4 1.4 0 0 1 1.4-1.4Z"/></svg></div></div>
+        <h3>Таймер фокуса</h3>
+        <p>Оставшееся время видно рядом с вырезом.</p>
+      </div>
+      <div class="feature demo plan">
+        <div class="scene s-shelf" aria-hidden="true"><div class="isle"><span class="slot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l5 5v14H6Zm8 0v5h5"/></svg></span><span class="slot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4Zm0 11 5-5 4 4 3-3 4 4"/></svg></span><span class="slot drop"></span></div><span class="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8l5 5v14H6Zm8 0v5h5"/></svg></span></div>
+        <h3>Полка для файлов и AirDrop</h3>
+        <p>Бросьте файл в вырез, потом заберите где нужно или отправьте по AirDrop.</p>
+      </div>
+      <div class="feature demo plan">
+        <div class="scene s-battery" aria-hidden="true"><div class="isle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3.5A3.5 3.5 0 0 0 5 7c0 2 1.300 3.200 2.500 3.500V20h2.500V5M15.500 3.500A3.500 3.500 0 0 1 19 7c0 2-1.300 3.200-2.500 3.500V20H14V5"/></svg><b>AirPods</b><span class="cell"><i></i></span><span class="pct">82%</span></div></div>
+        <h3>Батарея и AirPods</h3>
+        <p>Короткое уведомление, когда заряд низкий или подключились AirPods.</p>
+      </div>
+    </div>
+    <div class="apps"><span>Всё активное на одном экране</span><span>Не давать Mac уснуть</span><span>История буфера</span><span>Заметки</span><span>Календарь</span><span>Состояние системы</span><span>Погода</span><span>Отдельное окно настроек</span><span>Несколько экранов</span></div>
   </section>
 
   <section id="ornatish">
@@ -142,9 +182,43 @@
     </div>
   </section>
 
+  <section id="savollar">
+    <p class="eyebrow">Вопросы</p>
+    <h2>Частые вопросы</h2>
+    <div class="faq">
+      <details><summary>Почему macOS предупреждает?</summary><p>NowBar не проходил платную проверку Apple (нотаризацию), поэтому macOS останавливает первый запуск. Откройте <b>Системные настройки → Конфиденциальность и безопасность</b> и нажмите внизу <b>Всё равно открыть</b>. Это делается один раз.</p></details>
+      <details><summary>Это безопасно?</summary><p>Код полностью открыт, его можно проверить на <a href="https://github.com/khabibkhanov/nowbar">GitHub</a>. Разрешений на запись экрана или слежение за клавиатурой он не просит. Каждое обновление подписано: если подпись не совпадает, NowBar его не установит.</p></details>
+      <details><summary>Работает ли на Mac без выреза?</summary><p>Да. Он появляется по центру строки меню. Нужна macOS 14 или новее, подходят и Apple Silicon, и Intel.</p></details>
+      <details><summary>Как удалить?</summary><p>Откройте NowBar, ⚙ → <b>Выйти</b>, затем перетащите его из Applications в корзину. Останутся только небольшие файлы настроек и кеша в <code>~/Library</code> с именем <code>uz.khabibkhanov.nowbar</code>.</p></details>
+    </div>
+  </section>
+
+  <section id="fikr">
+    <p class="eyebrow">Отзыв</p>
+    <h2>Чего не хватает?</h2>
+    <p class="sub">Ошибка, идея или любой отзыв придут прямо разработчику NowBar.</p>
+    <form class="feedback" id="feedback" data-sent="Отправлено. Спасибо!" data-limited="Слишком много сообщений. Попробуйте чуть позже." data-failed="Не отправилось, ваш текст на месте. Попробуйте ещё раз чуть позже.">
+      <fieldset class="types">
+        <legend class="sr-only">Тип сообщения</legend>
+        <label><input type="radio" name="type" value="idea" checked>Идея</label>
+        <label><input type="radio" name="type" value="bug">Ошибка</label>
+        <label><input type="radio" name="type" value="other">Другое</label>
+      </fieldset>
+      <label for="message">Сообщение</label>
+      <textarea id="message" name="message" rows="5" required minlength="3" maxlength="5000"></textarea>
+      <label for="contact">Telegram или email (если нужен ответ)</label>
+      <input id="contact" name="contact" maxlength="200" autocomplete="email">
+      <input class="sr-only" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="send">
+        <button type="submit" class="btn">Отправить</button>
+        <p class="meta" id="feedback-status" role="status">Отправится только то, что вы здесь написали, и увидит это только разработчик.</p>
+      </div>
+    </form>
+  </section>
+
   <div class="final">
     <h2>Попробуйте</h2>
-    <p class="sub">Не понравится - удалите из Applications, следов не останется.</p>
+    <p class="sub">Не понравится - удалите из Applications.</p>
     <div class="cta"><a class="btn" href="/download/NowBar.dmg">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 21h14"/></svg>
       Скачать для Mac</a></div>
@@ -159,5 +233,6 @@
 </footer>
 <script type="module" src="/island.js"></script>
 <script type="module" src="/stats.js"></script>
+<script type="module" src="/sections.js"></script>
 </body>
 </html>

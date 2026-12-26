@@ -73,7 +73,7 @@ const pages = {
     ${toggle('launchAtLogin')}${toggle('hideInFullScreen')}${toggle('autoUpdate')}
     ${segmented('language', [['auto', 'automatic'], ['uz', 'UZ'], ['ru', 'RU'], ['en', 'EN']])}
     <div class="actions">
-      <a class="pill" href="https://github.com/khabibkhanov/nowbar/issues" target="_blank" rel="noopener">${icons.feedback}<span data-text="feedback"></span></a>
+      <a class="pill" href="#fikr">${icons.feedback}<span data-text="feedback"></span></a>
       <button type="button" class="pill" data-do="update">${icons.update}<span data-el="update" aria-live="polite"></span></button>
       <a class="round" href="#ornatish" data-help="guide">${icons.guide}</a>
       ${iconButton('quit', 'quit')}
