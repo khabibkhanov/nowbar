@@ -65,6 +65,12 @@ class IslandModule: ObservableObject, Identifiable {
     /// Modulning o'z sozlamalari (sozlamalar oynasida modul nomi ostida). nil - faqat yoqish tugmasi.
     var settings: AnyView? { nil }
 
+    /// Hozir shu modulga (yoki undan) biror narsa sudralyapti: kursor island ustiga kelsa shu modul sahifasi ochiladi,
+    /// ketsa tugma bosib turilgan bo'lsa ham island yopiladi. Modul har qadamda `Modules.shared.pointer` yuboradi.
+    var isDragging: Bool { false }
+    /// Sudrash paytida island egallagan joy (ekran koordinatalarida). Bo'sh - island to'liq ekranda yashirin.
+    func dragMoved(over island: NSRect) {}
+
     /// Dizaynni tekshirish rasmlari uchun namunaviy holat. Sozlamalarga yozilmaydi, tarmoqqa chiqmaydi.
     func showDemo() {}
 
@@ -85,10 +91,13 @@ final class Modules: ObservableObject {
     static let shared = Modules([
         TimerModule(),
         BatteryModule(),
+        ShelfModule(),
     ])
 
     let all: [IslandModule]
     let notices = PassthroughSubject<Notice, Never>()
+    /// Sudrash paytida oddiy sichqoncha hodisalari kelmasligi mumkin: modul kursorni qayta tekshirishni so'raydi.
+    let pointer = PassthroughSubject<Void, Never>()
     private var subscriptions = Set<AnyCancellable>()
 
     /// Bo'sh ro'yxat - namunaviy island (xush kelibsiz oynasi): haqiqiy taymer u yerda ko'rinmasin.

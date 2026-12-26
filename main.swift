@@ -1569,6 +1569,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.show($0) }
             .store(in: &subscriptions)
+        modules.pointer
+            .sink { [weak self] in self?.trackMouse() }
+            .store(in: &subscriptions)
         modules.start()
     }
 
@@ -1625,7 +1628,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Aniq qadamli sichqonchalarda bosqich yo'q: ular doim ovoz uchun.
         guard event.hasPreciseScrollingDeltas, event.phase != [] || event.momentumPhase != [],
               island.expanded, event.window === panel else { return false }
-        if event.phase == .began { swipe = .undecided(0, 0) }
+        // Yonga suriladigan ro'yxat ustida barmoqlar ro'yxatni suradi, sahifani emas.
+        if event.phase == .began { swipe = isOverSideScroll(event) ? .other : .undecided(0, 0) }
         switch swipe {
         case .undecided(let x, let y):
             let x = x + event.scrollingDeltaX, y = y + event.scrollingDeltaY
@@ -1644,6 +1648,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if case .other = swipe { return false }
         return true
+    }
+
+    private func isOverSideScroll(_ event: NSEvent) -> Bool {
+        guard let scroll = panel.contentView?.hitTest(event.locationInWindow)?.enclosingScrollView,
+              let document = scroll.documentView else { return false }
+        return document.frame.width > scroll.contentView.bounds.width + 1
     }
 
     /// Kursor tinch turganda hech narsa ishlamaydi: birinchi harakat hodisasi 20 Hz taymerni uyg'otadi,
@@ -1705,6 +1715,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var rect = NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
                           width: size.width, height: size.height + 1)
         if island.expanded { rect = rect.insetBy(dx: -6, dy: -6) }
+        let dragging = island.modules.pages.first(where: \.isDragging)
+        dragging?.dragMoved(over: hiddenInFullScreen ? .zero : rect)
 
         let mouse = NSEvent.mouseLocation
         if hovering, heldHeight > size.height, !rect.contains(mouse) {
@@ -1720,11 +1732,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         followMenuBar(mouse)
         var inside = !hiddenInFullScreen && rect.contains(mouse)
         // Slayder surilayotganda yoki qurilma menyusi ochiq turganda kursor chetga chiqsa ham island yopilmaydi.
-        if hovering, island.holding || panel.isTyping || NSEvent.pressedMouseButtons & 1 != 0 { inside = true }
+        let pressed = NSEvent.pressedMouseButtons & 1 != 0 && dragging == nil
+        if hovering, island.holding || panel.isTyping || pressed { inside = true }
         if inside != hovering {
             hovering = inside
             peek?.cancel()
-            if inside, !island.expanded || island.page == .notice {
+            if inside, let dragging {
+                island.page = .module(dragging.id)
+            } else if inside, !island.expanded || island.page == .notice {
                 island.page = Island.opening(playing: player.display.isPlaying, hasTrack: island.hasTrack,
                                              active: island.modules.active.map { (.module($0.module.id), $0.activity.level) })
             }
