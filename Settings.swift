@@ -1,15 +1,14 @@
 import AppKit
-import ServiceManagement
 import SwiftUI
 
-/// Island ichidagi sozlamalar sahifasi (⚙ tugmasi). Menu bar belgisi o'rnini bosadi.
+/// Island ichidagi sozlamalar sahifasi (⚙ tugmasi). Menu bar belgisi o'rnini bosadi. Bu yerda faqat tez-tez
+/// o'zgaradigan sozlamalar, qolgan hammasi alohida oynada (SettingsWindow.swift).
 /// Balandliklar Island.settingsBody formulasiga 1:1 mos.
 struct IslandSettings: View {
     @ObservedObject var player: Player
     @ObservedObject var island: Island
     @ObservedObject private var language = Language.shared
     @ObservedObject private var lyrics = Lyrics.shared
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -20,7 +19,6 @@ struct IslandSettings: View {
             Color.clear.frame(height: island.notch.height + Island.topGap)
 
             HStack(spacing: 8) {
-                IslandIconButton(symbol: "chevron.left", help: L.back) { island.page = .player }
                 Text(L.settings)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
@@ -41,33 +39,17 @@ struct IslandSettings: View {
             Color.clear.frame(height: 6)
 
             row(L.lyrics) {
-                Toggle("", isOn: Binding(get: { lyrics.enabled }, set: lyrics.setEnabled))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(player.accent)
+                Segmented(options: [L.lyricsOff, L.lyricsOpen, L.lyricsAlways], selected: lyrics.mode.rawValue,
+                          accent: player.accent) { lyrics.setMode(Lyrics.Mode.allCases[$0]) }
             }
             // Yoqishdan oldin ham ko'rinadi: nima yuborilishi yashirin qolmasin.
-            Text(L.lyricsNote)
+            Text(lyrics.mode == .always ? L.lyricsAlwaysNote : L.lyricsNote)
                 .font(.system(size: 10))
                 .foregroundStyle(.white.opacity(0.45))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: Island.settingsNote)
-
-            Color.clear.frame(height: 6)
-
-            row(L.launchAtLogin) {
-                Toggle("", isOn: $launchAtLogin)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(player.accent)
-                    .onChange(of: launchAtLogin) { _, on in
-                        try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
-                    }
-            }
 
             Color.clear.frame(height: 6)
 
@@ -79,32 +61,11 @@ struct IslandSettings: View {
                     .tint(player.accent)
             }
 
-            Color.clear.frame(height: 6)
-
-            row(L.autoUpdate) {
-                Toggle("", isOn: $island.autoUpdate)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(player.accent)
-            }
-
-            Color.clear.frame(height: 6)
-
-            row(L.language) {
-                let choices = Language.Choice.allCases
-                Segmented(options: choices.map { $0 == .auto ? L.automatic : $0.rawValue.uppercased() },
-                          selected: choices.firstIndex(of: language.choice) ?? 0,
-                          accent: player.accent) { language.choice = choices[$0] }
-            }
-
             Color.clear.frame(height: 10)
 
             HStack(spacing: 6) {
-                IslandPill(title: L.feedback, symbol: "bubble.left.fill") { island.showFeedback() }
-                IslandPill(title: L.update, symbol: "arrow.triangle.2.circlepath") { island.checkForUpdates() }
+                IslandPill(title: L.allSettings, symbol: "macwindow", highlight: player.accent) { island.showSettings() }
                 Spacer()
-                IslandIconButton(symbol: "questionmark", help: L.guide) { island.showGuide() }
                 IslandIconButton(symbol: "power", help: L.quit) { NSApp.terminate(nil) }
             }
             .frame(height: Island.control)
@@ -156,6 +117,8 @@ struct IslandIconButton: View {
 struct IslandPill: View {
     let title: String
     let symbol: String
+    /// Yoqilgan holat: fon shu rangda, matn qora (Segmented'dagi tanlov kabi).
+    var highlight: Color? = nil
     let action: () -> Void
 
     var body: some View {
@@ -164,10 +127,10 @@ struct IslandPill: View {
                 Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
                 Text(title).font(.system(size: 11.5, weight: .medium))
             }
-            .foregroundStyle(.white.opacity(0.85))
+            .foregroundStyle(highlight == nil ? .white.opacity(0.85) : .black)
             .padding(.horizontal, 10)
             .frame(height: Island.control)
-            .background(.white.opacity(0.1), in: Capsule())
+            .background(highlight ?? .white.opacity(0.1), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())

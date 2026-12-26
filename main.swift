@@ -21,6 +21,8 @@ struct Track: Equatable {
 /// macOS 15.4+ da MediaRemote faqat Apple ilovalariga ochiq, shuning uchun mediaremote-adapter
 /// /usr/bin/perl orqali ishga tushiriladi va JSON stream o'qiladi.
 final class Player: ObservableObject {
+    /// Ilovadagi yagona haqiqiy pleyer. Namunaviy holat (rasmlar, xush kelibsiz oynasi) uchun alohida nusxa yaratiladi.
+    static let shared = Player()
     static let green = Color(red: 30 / 255, green: 215 / 255, blue: 96 / 255)
     private static let youtubeRed = Color(red: 1, green: 0, blue: 51 / 255)
     /// "Ilova rangi" rejimida taniqli pleyerlarning brend rangi. Ro'yxatda yo'q ilova uchun uning belgisidagi rang olinadi.
@@ -206,6 +208,7 @@ final class Player: ObservableObject {
         }
         elapsed = newElapsed
         elapsedAt = newElapsedAt
+        objectWillChange.send() // yopiq island'dagi matn qatori keyingi qator vaqtini shundan hisoblaydi
     }
 
     private static func seconds(_ micros: Any?) -> Double? { (micros as? Double).map { $0 / 1_000_000 } }
@@ -390,7 +393,8 @@ final class Island: ObservableObject {
     static let wing: CGFloat = coverSmall + 2 * 5
     static let collapsedRadius: CGFloat = 12
 
-    static let expandedWidth: CGFloat = 360
+    /// Notch yonida har tomonga oltitagacha belgi: hamma sahifa yoqilsa ham birortasi "Yana" ortida qolmaydi.
+    static let expandedWidth: CGFloat = 520
     /// Burchak radiusi = ichki chekinish + muqova radiusi (konsentrik): 26 = 16 + 10.
     static let expandedRadius: CGFloat = 26
     static let inset: CGFloat = 16
@@ -412,16 +416,73 @@ final class Island: ObservableObject {
     static let lyricsGap: CGFloat = 8
     static let lyricsHeight: CGFloat = 54
     static let lyricsBody = lyricsGap + lyricsHeight
+    /// Yopiq island ostidagi bitta matn qatori.
+    static let lyricsLine: CGFloat = 20
+    // Notch'siz ekran: yopiq holatda menyu satri ichida ixcham kapsula, ochiq holatda ekran chetidan uzilgan karta.
+    /// Muqova va o'ng qanot orasi (notch o'rnida).
+    static let floatingGap: CGFloat = 4
+    /// Kartaning sahifa belgilari turadigan tepa qatori.
+    static let floatingStrip: CGFloat = 30
+    static let floatingTop: CGFloat = 6
+    /// Kapsula ostidagi matn qatori kapsulaning o'ziga sig'maydi: u menyu satri ostida alohida turadi.
+    static let floatingLyrics: CGFloat = 240
+    /// Ko'rinmay turgan island'ni ochish uchun kursor ekran chetiga tegishi kerak: menyularga borayotganda ochilmasin.
+    static let floatingEdge: CGFloat = 2
     // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), matn izohi, 10, amallar.
-    static let settingsRows: CGFloat = 6
+    static let settingsRows: CGFloat = 3
     static let settingsNote: CGFloat = 14
     static let settingsBody = topGap + control + 10 + settingsRows * control + (settingsRows - 1) * 6 + settingsNote
         + 10 + control + bottomGap
     static let idleTile: CGFloat = 32
     static let idleBody = topGap + idleTile + bottomGap
-    static let maxBody = max(expandedBody + lyricsBody, settingsBody)
+    // Bosh sahifa: soat qatori, keyin har bir faol narsa (yoki "hech narsa") uchun homeGap va qator.
+    static let homeClock: CGFloat = 40
+    static let homeGap: CGFloat = 8
+    static let homeRow: CGFloat = 42
+    static func homeBody(rows: Int) -> CGFloat {
+        topGap + homeClock + CGFloat(max(rows, 1)) * (homeGap + homeRow) + bottomGap
+    }
+    /// Bosh sahifaga sig'adigan qatorlar: qolganlari o'z sahifasida ko'rinadi.
+    static let homeRows = 4
+    // Notch yoniga sig'magan sahifalar uchun "Yana": hamma sahifalar katakchalarda.
+    static let moreColumns = 4
+    static let moreTile: CGFloat = 46
+    static let moreGap: CGFloat = 6
+    static func moreBody(pages: Int) -> CGFloat {
+        let rows = CGFloat((pages + moreColumns - 1) / moreColumns)
+        return topGap + rows * moreTile + (rows - 1) * moreGap + bottomGap
+    }
+    static let maxBody = max(expandedBody + lyricsBody, settingsBody, homeBody(rows: homeRows),
+                             topGap + AgentsModule.maxHeight + bottomGap)
 
-    enum Page { case player, settings }
+    enum Page: Hashable {
+        case home, player, module(String), settings, more, notice
+
+        /// Sozlamada saqlanadigan nom (tezkor tugma sahifasi).
+        var key: String {
+            if case .module(let id) = self { return id }
+            return self == .home ? "home" : self == .player ? Modules.player : ""
+        }
+    }
+
+    /// Island ochilganda qaysi sahifa chiqadi. Javob kutayotgan narsa birinchi. Bitta narsa faol bo'lsa o'zining
+    /// sahifasi, bir nechtasi bo'lsa hammasi ko'rinadigan bosh sahifa.
+    static func opening(playing: Bool, hasTrack: Bool, active: [(page: Page, level: Activity.Level)]) -> Page {
+        if let first = active.first, first.level == .waiting { return first.page }
+        switch (active.count, playing) {
+        case (0, _): return hasTrack ? .player : .home
+        case (1, false): return active[0].page
+        default: return .home
+        }
+    }
+
+    let modules: Modules
+    private var modulesChange: AnyCancellable?
+
+    init(modules: Modules = .shared) {
+        self.modules = modules
+        modulesChange = modules.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
 
     @Published var expanded = false
     @Published var visible = false
@@ -430,7 +491,12 @@ final class Island: ObservableObject {
     @Published var page = Page.player
     /// Pleyer ostida qo'shiq matni ochiq (AppDelegate boshqaradi: faqat hover'da, qisqa ochilishlarda emas).
     @Published var showsLyrics = false
+    /// Yopiq island ostida hozirgi matn qatori turadi (AppDelegate boshqaradi).
+    @Published var showsLyricsLine = false
     @Published var notch = CGSize(width: 190, height: 32)
+    /// Notch'siz ekranda menyu satri balandligi, nil - haqiqiy notch bor.
+    @Published var menuBar: CGFloat?
+    var floating: Bool { menuBar != nil }
     /// Chiqish qurilmasi menyusi ochiq: kursor island'dan chiqsa ham yopilmasin.
     @Published var holding = false
     /// Oshganda pleyer sahifasida progress o'rnida ovoz qatori ochiladi (scroll, klaviatura tugmalari).
@@ -445,20 +511,73 @@ final class Island: ObservableObject {
     @Published var hideInFullScreen = UserDefaults.standard.object(forKey: hideInFullScreenKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(hideInFullScreen, forKey: Self.hideInFullScreenKey) }
     }
+    private static let displayKey = "display"
+    /// Island turadigan ekran.
+    @Published var display = UserDefaults.standard.string(forKey: displayKey).flatMap(DisplayChoice.init) ?? .automatic {
+        didSet { UserDefaults.standard.set(display.rawValue, forKey: Self.displayKey) }
+    }
+    /// `.notice` sahifasidagi xabar.
+    @Published var notice: Notice?
+    /// Notch yonidagi sahifalar, chapdan o'ngga. Sozlamalar doim oxirida, oradagilar tartibini foydalanuvchi tanlaydi.
+    var pages: [Page] { [.home] + modules.orderedPages + [.settings] }
+
+    /// Yon sahifaga o'tish (ikki barmoq bilan surish). Chetda to'xtaydi.
+    func turnPage(_ step: Int) {
+        guard let index = page == .more ? moreIndex(step) : pages.firstIndex(of: page), pages.indices.contains(index + step) else { return }
+        page = pages[index + step]
+    }
+
+    /// Bosh sahifadagi qatorlar soni.
+    var activeCount: Int { min((hasTrack ? 1 : 0) + modules.active.count, Self.homeRows) }
+    /// Bosh sahifadagi oxirgi qator. Faol narsalar joyni to'ldirsa chiqmaydi: ular muhimroq.
+    var glance: (module: IslandModule, view: AnyView)? { activeCount < Self.homeRows ? modules.glance : nil }
+
     var showGuide: () -> Void = {}
     var showFeedback: () -> Void = {}
+    var showSettings: () -> Void = {}
+
+    /// Ekranga mos o'lchamlar: notch'ning o'zi yoki kapsula va karta.
+    func fit(_ display: Display) {
+        notch = display.notch ?? CGSize(width: Self.floatingGap, height: Self.floatingStrip)
+        menuBar = display.notch == nil ? display.menuBar : nil
+    }
+
+    /// Yopiq island'ning matn qatorisiz balandligi. Kapsula menyu satridan har tomonda 1 pt kichik.
+    var barHeight: CGFloat { menuBar.map { min(max($0 - 2, 20), 24) } ?? notch.height }
+    /// Ochiq island'da mazmundan yuqoridagi joy. Xabarda sahifa belgilari yo'q: notch bo'lmasa bo'sh qator qolmaydi.
+    var strip: CGFloat { floating && page == .notice ? Self.bottomGap - Self.topGap : notch.height }
+    /// Ekranning yuqori chetigacha bo'sh joy. Notch'li ekranda island chetga yopishgan.
+    var topInset: CGFloat { menuBar.map { expanded ? Self.floatingTop : max(($0 - barHeight) / 2, 1) } ?? 0 }
+    /// Kapsulada muqova va qanot biroz kichik.
+    var wingScale: CGFloat { floating ? (barHeight - 6) / Self.coverSmall : 1 }
 
     var collapsedSize: CGSize {
-        CGSize(width: notch.width + 2 * (Self.wing + Self.ear), height: notch.height)
+        CGSize(width: notch.width + 2 * (Self.wing + Self.ear),
+               height: barHeight + (showsLyricsLine && !floating ? Self.lyricsLine : 0))
     }
 
     var expandedSize: CGSize {
         let player = Self.expandedBody + (showsLyrics ? Self.lyricsBody : 0)
-        let body = page == .settings ? Self.settingsBody : (hasTrack ? player : Self.idleBody)
-        return CGSize(width: Self.expandedWidth, height: notch.height + body)
+        let body: CGFloat
+        switch page {
+        case .home: body = Self.homeBody(rows: max(activeCount, 1) + (glance == nil ? 0 : 1))
+        case .settings: body = Self.settingsBody
+        case .more: body = Self.moreBody(pages: pages.count)
+        case .module(let id): body = Self.topGap + (modules[id]?.pageHeight ?? 0) + Self.bottomGap
+        case .notice: body = Self.idleBody
+        case .player: body = hasTrack ? player : Self.idleBody
+        }
+        return CGSize(width: Self.expandedWidth, height: strip + body)
     }
 
     var currentSize: CGSize { expanded ? expandedSize : collapsedSize }
+    /// Kursor shu joyda bo'lsa island ochiladi (yoki ochiq qoladi). Matn qatori kirmaydi: u ilova oynasi ustida
+    /// turadi, ostidagi tablarga borayotgan kursor island'ni ochib yubormasin.
+    /// Balandlik ekranning yuqori chetidan hisoblanadi.
+    var hoverSize: CGSize {
+        if expanded { return CGSize(width: expandedSize.width, height: expandedSize.height + topInset) }
+        return CGSize(width: collapsedSize.width, height: menuBar.map { visible ? $0 : Self.floatingEdge } ?? notch.height)
+    }
 
     /// Muqova va nom qatorining markazi (kengaygan holat).
     var rowCenterY: CGFloat { notch.height + Self.topGap + Self.coverBig / 2 }
@@ -474,6 +593,8 @@ final class Island: ObservableObject {
 struct NotchShape: Shape {
     var ear: CGFloat
     var bottom: CGFloat
+    /// Notch'siz ekran: chetga yopishmagan, to'rttala burchagi bir xil. Eni quloqlarsiz, mazmun joyi o'zgarmaydi.
+    var floating = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(ear, bottom) }
@@ -481,6 +602,10 @@ struct NotchShape: Shape {
     }
 
     func path(in r: CGRect) -> Path {
+        if floating {
+            let r = r.insetBy(dx: ear, dy: 0), radius = min(bottom, r.width / 2, r.height / 2)
+            return Path(roundedRect: r, cornerRadius: max(radius, 0))
+        }
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.minY))
         p.addQuadCurve(to: CGPoint(x: r.minX + ear, y: r.minY + ear), control: CGPoint(x: r.minX + ear, y: r.minY))
@@ -693,20 +818,30 @@ struct IslandView: View {
 
     var body: some View {
         let size = island.currentSize
-        let shape = NotchShape(ear: Island.ear, bottom: island.expanded ? Island.expandedRadius : Island.collapsedRadius)
+        let shape = NotchShape(ear: Island.ear, bottom: island.expanded ? Island.expandedRadius : Island.collapsedRadius,
+                               floating: island.floating)
 
         ZStack(alignment: .topLeading) {
             shape
                 .fill(.black)
                 .overlay(background.clipShape(shape).opacity(island.expanded ? 1 : 0))
-                .overlay(shape.stroke(.white.opacity(island.expanded ? 0.08 : 0), lineWidth: 1))
+                // Kapsula qora menyu satrida ham ko'rinsin: notch'dagidan farqli, uning chegarasi bor.
+                .overlay(shape.stroke(.white.opacity(island.floating ? 0.14 : island.expanded ? 0.08 : 0), lineWidth: 1))
                 .shadow(color: .black.opacity(island.expanded ? 0.5 : 0), radius: 18, y: 10)
 
             ZStack(alignment: .topLeading) {
                 if island.expanded {
                     Group {
-                        if island.page == .settings {
+                        if island.page == .home {
+                            HomePage(player: player, island: island)
+                        } else if island.page == .settings {
                             IslandSettings(player: player, island: island)
+                        } else if island.page == .more {
+                            MorePage(island: island)
+                        } else if case .module(let id) = island.page, let module = island.modules[id] {
+                            modulePage(module)
+                        } else if island.page == .notice, let notice = island.notice {
+                            noticeContent(notice)
                         } else if island.hasTrack {
                             expandedContent
                         } else {
@@ -714,16 +849,30 @@ struct IslandView: View {
                         }
                     }
                     .transition(Self.contentTransition)
+                    if island.page != .notice {
+                        PageStrip(island: island, accent: player.accent).transition(Self.contentTransition)
+                    }
                 }
                 // Muqova va ekvalayzer faqat pleyer sahifasida, qo'shiq bor paytda.
                 let showArt = island.hasTrack && island.page == .player
                 cover(in: size).opacity(showArt ? 1 : 0)
-                equalizer(in: size).opacity(showArt ? 1 : 0)
+                let active = island.expanded ? nil : island.modules.active.first
+                equalizer(in: size).opacity(showArt && active == nil ? 1 : 0)
+                if let active { wings(active, hasCover: showArt).transition(.opacity) }
+                if island.showsLyricsLine, !island.expanded, !island.floating {
+                    LyricsLine(player: player, width: size.width - 2 * (Island.ear + Island.collapsedRadius))
+                        .position(x: size.width / 2, y: island.notch.height + Island.lyricsLine / 2 - 2)
+                        .transition(Self.contentTransition)
+                }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipShape(shape)
         }
         .frame(width: size.width, height: size.height)
+        .overlay(alignment: .top) {
+            if island.floating, island.showsLyricsLine, !island.expanded { floatingLyrics.transition(Self.contentTransition) }
+        }
+        .padding(.top, island.topInset)
         .opacity(island.visible ? 1 : 0)
         .scaleEffect(island.visible ? 1 : 0.6, anchor: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -731,6 +880,8 @@ struct IslandView: View {
         .animation(Self.morph, value: island.page)
         .animation(Self.morph, value: island.hasTrack)
         .animation(Self.morph, value: island.showsLyrics)
+        .animation(Self.morph, value: island.showsLyricsLine)
+        .animation(Self.morph, value: size)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: island.visible)
         .animation(.easeInOut(duration: 0.4), value: player.accent)
         .onChange(of: island.expanded) { _, expanded in
@@ -744,13 +895,22 @@ struct IslandView: View {
         }
     }
 
+    /// Notch'siz ekranda matn qatori: kapsuladan pastda, menyu satridan tashqarida.
+    private var floatingLyrics: some View {
+        LyricsLine(player: player, width: Island.floatingLyrics - 2 * Island.collapsedRadius)
+            .frame(width: Island.floatingLyrics)
+            .background(.black, in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 1))
+            .offset(y: island.barHeight + 4)
+    }
+
     // Muqova ikkala holatda ham bitta element: joyi va o'lchami animatsiya bilan o'zgaradi.
     private func cover(in size: CGSize) -> some View {
         let big = island.expanded
-        let side = big ? Island.coverBig : Island.coverSmall
+        let side = big ? Island.coverBig : Island.coverSmall * island.wingScale
         let center = big
             ? CGPoint(x: Island.pad + Island.coverBig / 2, y: island.rowCenterY)
-            : CGPoint(x: Island.ear + Island.wing / 2, y: island.notch.height / 2) // yon qism o'rtasi
+            : CGPoint(x: Island.ear + Island.wing / 2, y: island.barHeight / 2) // yon qism o'rtasi
         return Cover(image: player.artwork, radius: big ? Island.coverRadius : 5)
             .frame(width: side, height: side)
             .shadow(color: player.accent.opacity(big ? 0.4 : 0), radius: 10)
@@ -760,37 +920,49 @@ struct IslandView: View {
 
     private func equalizer(in size: CGSize) -> some View {
         let big = island.expanded
-        let scale: CGFloat = big ? 1 : Island.eqSmallScale
+        let scale: CGFloat = big ? 1 : Island.eqSmallScale * island.wingScale
         let center = big
             ? CGPoint(x: size.width - Island.pad - Island.eqWidth / 2, y: island.rowCenterY)
-            : CGPoint(x: island.notchRightX + Island.wing / 2, y: island.notch.height / 2) // yon qism o'rtasi
+            : CGPoint(x: island.notchRightX + Island.wing / 2, y: island.barHeight / 2) // yon qism o'rtasi
         return Equalizer(playing: player.display.isPlaying, color: player.accent, height: 20)
             .frame(width: Island.eqWidth, height: 20)
             .scaleEffect(scale)
             .position(center)
     }
 
+    /// Yopiq island'da eng muhim faol modul: o'ngda uning belgisi, musiqa bo'lmasa chapda modul ikonkasi.
+    private func wings(_ active: (module: IslandModule, activity: Activity), hasCover: Bool) -> some View {
+        ZStack {
+            if !hasCover {
+                Image(systemName: active.module.symbol)
+                    .font(.system(size: 13 * island.wingScale, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .position(x: Island.ear + Island.wing / 2, y: island.barHeight / 2)
+            }
+            active.activity.wing
+                .scaleEffect(island.wingScale)
+                .position(x: island.notchRightX + Island.wing / 2, y: island.barHeight / 2)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func modulePage(_ module: IslandModule) -> some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: island.notch.height + Island.topGap)
+            module.page(accent: player.accent).frame(height: module.pageHeight)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Island.pad)
+        .frame(width: island.expandedSize.width, height: island.expandedSize.height)
+    }
+
     /// Kengaygan holat foni: xiralashtirilgan muqova (Apple Music uslubi) yoki yashil nur.
     /// Tepasi qora qoladi, shunda notch bilan qo'shilib ketadi.
     private var background: some View {
         ZStack {
-            if player.useAlbumColor, let image = player.artwork {
-                // Color.clear o'lchamni island bilan cheklaydi: aks holda "fill" rasm freymni kattalashtirib yuboradi.
-                Color.clear.overlay(
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .scaleEffect(1.5)
-                        .blur(radius: 38)
-                        .saturation(1.5)
-                )
-                .clipped()
-            } else {
-                RadialGradient(colors: [player.accent.opacity(0.5), .clear],
-                               center: .bottomLeading, startRadius: 10, endRadius: 380)
-            }
+            PlayerBackdrop(player: player)
             // Notch balandligigacha to'liq qora: kamera atrofida rang ko'rinmasligi uchun.
-            let notchEnd = island.notch.height / island.expandedSize.height
+            let notchEnd = island.strip / island.expandedSize.height
             LinearGradient(stops: [.init(color: .black, location: 0),
                                    .init(color: .black, location: notchEnd),
                                    .init(color: .black.opacity(0.55), location: notchEnd + 0.22),
@@ -848,29 +1020,28 @@ struct IslandView: View {
             Color.clear.frame(height: 8)
 
             ZStack {
-                // O'yin tugmalari aniq o'rtada: ⚙ chap chetda, 🔊 o'ng chetda (simmetriya).
+                // O'yin tugmalari aniq o'rtada: matn chap chetda, 🔊 o'ng chetda (simmetriya).
                 // Aralash va takrorlash faqat pleyer ularni bildirsa (Apple Music); Spotify bermaydi.
-                // Beshta tugma va matn tugmasi birga chiqsa oraliq torayadi: o'ngdagi ikki tugmaga joy qolsin.
-                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? (lyrics.enabled ? 14 : 20) : 30) {
+                // Beshta tugma va matn tugmasi birga chiqsa oraliq torayadi: chetdagi tugmaga joy qolsin.
+                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? (lyrics.enabled ? 16 : 20) : 30) {
                     if t.shuffleMode != 0 {
                         mode("shuffle", on: t.shuffleMode != 1, help: L.shuffle) { player.toggleShuffle() }
                     }
-                    control("backward.fill", 15) { player.previous() }
-                    control(t.isPlaying ? "pause.fill" : "play.fill", 21) { player.togglePlay() }
-                    control("forward.fill", 15) { player.next() }
+                    IslandControl(symbol: "backward.fill", size: 15) { player.previous() }
+                    IslandControl(symbol: t.isPlaying ? "pause.fill" : "play.fill", size: 21) { player.togglePlay() }
+                    IslandControl(symbol: "forward.fill", size: 15) { player.next() }
                     if t.repeatMode != 0 {
                         mode(t.repeatMode == 2 ? "repeat.1" : "repeat", on: t.repeatMode != 1, help: L.repeatMode) {
                             player.cycleRepeat()
                         }
                     }
                 }
-                HStack(spacing: 6) {
-                    IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
-                    Spacer()
+                HStack {
                     if lyrics.enabled, Lyrics.supports(t) {
                         IslandIconButton(symbol: "quote.bubble.fill", help: L.lyrics,
                                          highlight: lyrics.open ? player.accent : nil) { lyrics.toggleOpen() }
                     }
+                    Spacer()
                     VolumeButton(active: showVolume, accent: player.accent) {
                         withAnimation(Self.rowSwap) { showVolume.toggle() }
                         volumeTouch += 1
@@ -895,12 +1066,12 @@ struct IslandView: View {
             let dur = max(t.duration, 1)
             let pos = scrub.map { $0 * dur } ?? player.position(at: ctx.date)
             HStack(spacing: 10) {
-                Text(time(pos)).frame(width: 30, alignment: .leading)
+                Text(Self.time(pos)).frame(width: 30, alignment: .leading)
                 ProgressBar(fraction: pos / dur, color: player.accent, onDrag: { scrub = $0 }) { f in
                     player.seek(to: f * dur)
                     scrub = nil
                 }
-                Text("-" + time(dur - pos)).frame(width: 34, alignment: .trailing)
+                Text("-" + Self.time(dur - pos)).frame(width: 34, alignment: .trailing)
             }
             .font(.system(size: 10, weight: .medium).monospacedDigit())
             .foregroundStyle(.white.opacity(0.55))
@@ -909,45 +1080,45 @@ struct IslandView: View {
         }
     }
 
-    /// Hech narsa qo'yilmaganda (faqat hover'da ko'rinadi): ishora va sozlamalarga yo'l.
+    /// Musiqa sahifasi, hech narsa qo'yilmaganda (faqat hover'da ko'rinadi).
     private var idleContent: some View {
+        messageRow("music.note", .white.opacity(0.7), L.nothingPlaying, L.playSomething) { EmptyView() }
+    }
+
+    /// Modul yuborgan xabar: bir necha soniyaga ochiladi.
+    private func noticeContent(_ notice: Notice) -> some View {
+        messageRow(notice.symbol, notice.tint, notice.title, notice.text) { EmptyView() }
+    }
+
+    /// Bir qatorli holat: belgi, sarlavha, izoh va o'ngda tugmalar.
+    private func messageRow<Trailing: View>(_ symbol: String, _ tint: Color, _ title: String, _ text: String,
+                                            @ViewBuilder trailing: () -> Trailing) -> some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: island.notch.height + Island.topGap)
+            Color.clear.frame(height: island.strip + Island.topGap)
             HStack(spacing: 10) {
-                Image(systemName: "music.note")
+                Image(systemName: symbol)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(tint)
                     .frame(width: Island.idleTile, height: Island.idleTile)
                     .background(.white.opacity(0.08),
                                 in: RoundedRectangle(cornerRadius: Island.coverRadius - 2, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L.nothingPlaying)
+                    Text(title)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text(L.playSomething)
+                    Text(text)
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.5))
                 }
+                .lineLimit(1)
                 Spacer()
-                IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
+                trailing()
             }
             .frame(height: Island.idleTile)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Island.pad)
         .frame(width: island.expandedSize.width, height: island.expandedSize.height)
-    }
-
-    private func control(_ symbol: String, _ size: CGFloat, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: size))
-                .foregroundStyle(.white)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 30, height: Island.control)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressStyle())
     }
 
     /// Aralash / takrorlash: o'yin tugmalari yonida kichik belgi, yoqilganda aksent rangda.
@@ -965,9 +1136,53 @@ struct IslandView: View {
         .animation(.easeOut(duration: 0.2), value: on)
     }
 
-    private func time(_ s: Double) -> String {
+    static func time(_ s: Double) -> String {
         let v = Int(max(0, s))
         return String(format: "%d:%02d", v / 60, v % 60)
+    }
+}
+
+/// Xiralashtirilgan muqova yoki aksent rangidagi nur: island va qulf ekranidagi karta foni.
+struct PlayerBackdrop: View {
+    @ObservedObject var player: Player
+
+    var body: some View {
+        if player.useAlbumColor, let image = player.artwork {
+            // Color.clear o'lchamni island bilan cheklaydi: aks holda "fill" rasm freymni kattalashtirib yuboradi.
+            Color.clear.overlay(
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .scaleEffect(1.5)
+                    .blur(radius: 38)
+                    .saturation(1.5)
+            )
+            .clipped()
+        } else {
+            RadialGradient(colors: [player.accent.opacity(0.5), .clear],
+                           center: .bottomLeading, startRadius: 10, endRadius: 380)
+        }
+    }
+}
+
+/// O'rtadagi boshqaruv tugmasi (pleyer va taymer).
+struct IslandControl: View {
+    let symbol: String
+    let size: CGFloat
+    /// Bosiladigan joy.
+    var area = CGSize(width: 30, height: Island.control)
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size))
+                .foregroundStyle(.white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: area.width, height: area.height)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -1058,12 +1273,73 @@ final class MenuAction: NSObject {
     @objc func run() { action() }
 }
 
+/// Matn maydoni bor sahifalar uchun: maydon bosilganda klaviatura island'ga o'tadi, NowBar esa faol ilova bo'lmaydi.
+final class IslandPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    /// Hozir matn yozilyapti: kursor chetga chiqsa ham island yopilmaydi.
+    var isTyping: Bool { isKeyWindow && firstResponder is NSTextView }
+    /// Klaviatura boshqa oynaga o'tganda chaqiriladi (Esc, Cmd+Tab, boshqa joy bosildi).
+    var onResignKey: () -> Void = {}
+
+    /// Tezkor tugma bilan ochilgan: yopilguncha klaviatura island'da turadi, matn yozilmasa ham.
+    private(set) var holdsKeyboard = false
+    /// Shu holatda Esc va chap/o'ng strelkalar.
+    var onCancel: () -> Void = {}
+    var onTurn: (Int) -> Void = { _ in }
+
+    func takeKeyboard() {
+        holdsKeyboard = true
+        makeKey()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard holdsKeyboard else { return super.keyDown(with: event) }
+        switch event.keyCode {
+        case 53: onCancel()
+        case 123: onTurn(-1)
+        case 124: onTurn(1)
+        default: break // boshqa tugmalar ovoz chiqarmasin
+        }
+    }
+
+    override func cancelOperation(_ sender: Any?) { holdsKeyboard ? onCancel() : endTyping() }
+
+    override func resignKey() {
+        super.resignKey()
+        onResignKey()
+    }
+
+    /// Yozilayotgan maydon yo'qolsa (sahifa almashdi, tahrir tugadi) klaviatura island'da qolib ketmasin.
+    /// Keyingi aylanishda tekshiriladi: Enter bosilganda va maydondan maydonga o'tishda tanlov bir lahza bo'shaydi.
+    @discardableResult
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let done = super.makeFirstResponder(responder)
+        if isKeyWindow, !isTyping, !holdsKeyboard {
+            DispatchQueue.main.async { [weak self] in
+                if let self, !self.isTyping, !self.holdsKeyboard { self.endTyping() }
+            }
+        }
+        return done
+    }
+
+    func endTyping() {
+        holdsKeyboard = false
+        guard isKeyWindow else { return }
+        // Klaviatura avvalgi oynaga qaytsin: faol bo'lmagan ilovaning paneli buni faqat ekrandan olinganda qiladi.
+        orderOut(nil)
+        orderFrontRegardless()
+        makeFirstResponder(nil) // qaytib chiqqan oynada AppKit birinchi maydonni o'zi tanlab qo'yadi
+    }
+}
+
 final class HostingView<Content: View>: NSHostingView<Content> {
     /// Sichqoncha shu view ustida siljiganda yoki undan chiqqanda chaqiriladi.
     var onMouseMove: () -> Void = {}
     private var moveArea: NSTrackingArea?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// Tugma yoki bo'sh joy bosilganda klaviatura foydalanuvchi ilovasida qoladi: uni faqat matn maydoni oladi.
+    override var needsPanelToBecomeKey: Bool { false }
 
     // .activeAlways: NowBar hech qachon faol ilova bo'lmaydi, hodisalar baribir kelishi kerak.
     override func updateTrackingAreas() {
@@ -1114,40 +1390,61 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let peekDuration: TimeInterval = 3
     /// Shuncha vaqt hech narsa qo'yilmasa island yashirinadi (qo'shiq almashish lahzasi hisobga olinmaydi).
     private static let emptyGrace: TimeInterval = 1.5
-    /// Ilova qayta ochilganda (Finder, Spotlight) sozlamalar shuncha vaqt ko'rinib turadi.
-    private static let settingsPeekDuration: TimeInterval = 8
     private static let mouseEvents: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
     /// Kursor shuncha vaqt qimirlamasa kuzatuv taymeri o'chadi.
     private static let mouseIdleDelay: TimeInterval = 0.5
     /// Island yopilish animatsiyasi ko'rinib ulgursin.
     private static let menuBarHideDelay: TimeInterval = 0.4
 
-    private let player = Player()
+    private let player = Player.shared
     private let island = Island()
     // Avtoyangilanish: Info.plist'dagi SUFeedURL (appcast.xml) ni fonda tekshiradi.
     private let updateDriverDelegate = UpdateDriverDelegate()
     private lazy var updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self,
                                                             userDriverDelegate: updateDriverDelegate)
     private let update = UpdateController()
-    private var panel: NSPanel!
+    private var panel: IslandPanel!
     private var desktopMarker: NSPanel!
     private var hiddenInFullScreen = false
     private var screenFrame = NSRect.zero
+    private var displays: [Display] = []
+    private var display: Display?
+    private var follower = DisplayFollower()
+    private var displayMove: DispatchWorkItem?
+    /// Island boshqa ekranga ko'chyapti: shu lahza ko'rinmaydi, sakrash sezilmaydi.
+    private var moving = false
+    private static let displayFade: TimeInterval = 0.12
+    /// Belgi oynasi yangi ekranda chizilib ulgursin: to'liq ekran shu bo'yicha aniqlanadi.
+    private static let markerDelay: TimeInterval = 0.1
+    private static let markerSettle: TimeInterval = 0.5
     private var hovering = false
     private var peek: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
     private let welcome = WelcomeController()
     private lazy var feedback = FeedbackController(player: player)
+    private lazy var settings = SettingsWindowController(player: player, island: island)
     private var lastTitle = ""
     private var mouseTimer: Timer?
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
     private var scrollMonitor: Any?
-    /// HUD ochilgandagi kursor joyi: kursor qimirlamaguncha island ostida qolgani hover hisoblanmaydi,
+    private var typingMonitor: Any?
+    /// Island o'zi (ovoz, modul xabari) ochilgandagi kursor joyi: kursor qimirlamaguncha island ostida qolgani hover hisoblanmaydi,
     /// aks holda HUD yopilmay qolardi.
-    private var volumePeekMouse: NSPoint?
+    private var peekMouse: NSPoint?
     /// Klaviaturadan ovoz o'zgarganda island shuncha vaqt ochiq turadi.
     private static let volumePeekDuration: TimeInterval = 1.5
+    private var waitingNotice: Notice?
+    /// Menyu satridagi belgidan ochilgan island, kursor ustiga kelmasa, shuncha vaqtdan keyin yopiladi.
+    private static let pinDuration: TimeInterval = 8
+    private var pins: MenuBarPins?
+    /// Island pastlashganda (boshqa sahifa, bosh sahifadan qator ketdi) kursor island'dan tashqarida qolishi mumkin: u island ustiga qaytguncha yoki
+    /// eski balandlikdan ham chiqib ketguncha island yopilmaydi.
+    private var heldHeight: CGFloat = 0
+    private enum Swipe { case undecided(CGFloat, CGFloat), pages(CGFloat), done, other }
+    private var swipe = Swipe.other
+    private static let swipeSlop: CGFloat = 4
+    private static let swipeDistance: CGFloat = 40
     private var lastMouse = NSPoint.zero
     private var lastMouseMove = Date.distantPast
     /// Island to'liq ekranda menyu satri bilan birga vaqtincha ko'rsatilganmi.
@@ -1179,6 +1476,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         island.showGuide = { [weak self] in self?.welcome.show() }
         island.showFeedback = { [weak self] in self?.feedback.show() }
+        island.showSettings = { [weak self] in self?.settings.show() }
+        island.modules.showSettings = { [weak self] in self?.settings.show(module: $0) }
+        AppMenu.install { [weak self] in self?.settings.show() }
 
         buildPanel()
         layoutPanel()
@@ -1191,9 +1491,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.displayChanged($0) }
             .store(in: &subscriptions)
-        Lyrics.shared.$enabled.combineLatest(Lyrics.shared.$open)
+        Lyrics.shared.$mode.combineLatest(Lyrics.shared.$open, Lyrics.shared.$state.removeDuplicates())
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncLyrics() }
+            .store(in: &subscriptions)
+        Lyrics.shared.$onLockScreen
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncLyrics() }
+            .store(in: &subscriptions)
+        // objectWillChange o'zgarishdan oldin keladi: bu yerda hali eski balandlik.
+        island.objectWillChange
+            .sink { [weak self] _ in
+                guard let self, self.hovering else { return }
+                self.heldHeight = max(self.heldHeight, self.island.hoverSize.height)
+            }
             .store(in: &subscriptions)
         // Sozlamalarda yoqilgan zahoti emas, pleyer sahifasiga qaytilganda so'raladi.
         island.$page
@@ -1207,28 +1519,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in self?.layoutPanel() }
 
         listenToVolume()
+        listenToModules()
+        pins = MenuBarPins(player: player, island: island) { [weak self] in self?.openFromMenuBar($0) } close: { [weak self] in
+            guard let self, !self.hovering, !self.panel.holdsKeyboard else { return } // macOS fokus ko'chganda ham yopishni so'raydi
+            self.setExpanded(false)
+        }
         player.start()
         startMouseTracking()
 
-        if !WelcomeController.wasShown { welcome.show() }
+        Shortcut.shared.start { [weak self] in self?.toggleFromShortcut() }
+
+        welcome.showIfNeeded()
     }
 
-    /// NowBar ishlab turganda uni qayta ochish (Applications, Spotlight): sozlamalar island'da ochiladi.
+    /// NowBar ishlab turganda uni qayta ochish (Applications, Spotlight): sozlamalar oynasi ochiladi.
     /// Menu bar belgisi yo'q, shuning uchun bu sozlamalarga ikkinchi yo'l.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard panel != nil else { return false } // hali "Ko'chirilsinmi?" oynasi ochiq
-        showTemporarily(page: .settings, for: Self.settingsPeekDuration)
+        settings.show()
         return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         player.stop()
+        island.modules.stop()
     }
 
     // MARK: Panel
 
     private func buildPanel() {
-        panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+        panel = IslandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
         island.$hideInFullScreen
@@ -1237,13 +1557,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.updateFullScreenVisibility() }
+        ) { [weak self] _ in
+            // To'liq ekranda menyu satri balandligi o'qilmaydi: undan chiqilganda kapsula haqiqiy satrga moslanadi.
+            if self?.island.floating == true { self?.layoutPanel() }
+            self?.updateFullScreenVisibility()
+        }
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
+        panel.appearance = NSAppearance(named: .darkAqua) // island doim qora: matn maydonlari yorug' rejimda ham o'qilsin
         panel.ignoresMouseEvents = true
+        // Kursor chetda turib yozish tugasa, sichqoncha qimirlashini kutmay island yopiladi.
+        panel.onResignKey = { [weak self] in
+            DispatchQueue.main.async {
+                if self?.panel.holdsKeyboard == true { self?.closeFromShortcut() }
+                self?.trackMouse()
+            }
+        }
+        panel.onCancel = { [weak self] in self?.closeFromShortcut() }
+        panel.onTurn = { [weak self] in self?.island.turnPage($0) }
 
         desktopMarker = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -1275,9 +1610,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hidden = island.hideInFullScreen && isFullScreen && !shownWithMenuBar
         guard hidden != hiddenInFullScreen else { return }
         hiddenInFullScreen = hidden
-        panel.animator().alphaValue = hidden ? 0 : 1
+        updateAlpha()
+        syncLyrics() // ko'rinmaydigan qator uchun so'rov ketmasin
+        showWaitingNotice()
         trackMouse() // yashirin panel sichqonchani ushlab qolmasin
     }
+
+    private func updateAlpha() { panel.animator().alphaValue = hiddenInFullScreen || moving ? 0 : 1 }
 
     /// Menyu satri oynasi hozir island ekranida ko'rinyaptimi. Oyna joyini o'qish uchun ruxsat kerak emas.
     private var isMenuBarOpen: Bool {
@@ -1293,23 +1632,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Notch bor ekranni afzal ko'radi, yo'q bo'lsa asosiy ekran.
-    private func layoutPanel() {
-        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
+    /// `target` - kursor rejimida island ko'chadigan ekran.
+    private func layoutPanel(on target: CGDirectDisplayID? = nil) {
+        displays = NSScreen.screens.map(Display.init)
+        guard let screen = Display.pick(displays, island.display, current: target ?? display?.id,
+                                        mouse: NSEvent.mouseLocation) else { return }
+        if let display, display.id != screen.id { leaveDisplay() }
+        display = screen
         screenFrame = screen.frame
 
-        if screen.safeAreaInsets.top > 0,
-           let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
-            island.notch = CGSize(width: screen.frame.width - left.width - right.width,
-                                  height: screen.safeAreaInsets.top)
-        } else {
-            island.notch = CGSize(width: 180, height: NSStatusBar.system.thickness)
-        }
+        // Notch'dan kapsulaga o'tish animatsiya emas: bu boshqa ekran.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { island.fit(screen) }
 
         // Panel eng katta holatdan (sozlamalar sahifasi) biroz kattaroq: soya kesilmasligi uchun.
         let size = NSSize(width: Island.expandedWidth + 80, height: island.notch.height + Island.maxBody + 50)
-        panel.setFrame(NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
-                              width: size.width, height: size.height), display: true)
+        panel.setFrame(screen.panelFrame(size), display: true)
         desktopMarker.setFrameOrigin(NSPoint(x: screenFrame.midX, y: screenFrame.midY))
+        // Ekran almashishi Space almashishi emas: to'liq ekran belgi o'rnashgach qayta tekshiriladi.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.markerSettle) { [weak self] in
+            self?.updateFullScreenVisibility()
+        }
+    }
+
+    /// Eski ekranga tegishli holat yangisiga o'tmasin.
+    private func leaveDisplay() {
+        menuBarHide?.cancel()
+        menuBarHide = nil
+        shownWithMenuBar = false
+        heldHeight = 0
+        // Ochiq turgan ekran uzildi: kursor endi island ustida emas.
+        if island.expanded {
+            hovering = false
+            peek?.cancel()
+            setExpanded(false)
+        }
+    }
+
+    /// Island faqat yopiq turganda ko'chadi. Kursor tinch qolsa sichqoncha taymeri o'chadi, shuning uchun kutish
+    /// o'z taymerida.
+    private func followDisplay(_ mouse: NSPoint) {
+        displayMove?.cancel()
+        displayMove = nil
+        guard let display, !moving, !hovering, !island.expanded else { return follower.reset() }
+        let target: Display?
+        let dwell: TimeInterval
+        if island.display == .cursor {
+            target = displays.first { $0.contains(mouse) }
+            dwell = target?.isAtTop(mouse) == true ? DisplayFollower.topDwell : DisplayFollower.dwell
+        } else {
+            target = Display.pick(displays, island.display, current: display.id, mouse: mouse)
+            dwell = DisplayFollower.chosenDwell
+        }
+        guard let target, var wait = follower.wait(to: target.id, from: display.id, dwell: dwell,
+                                                   now: ProcessInfo.processInfo.systemUptime) else { return }
+        // Oyna yoki fayl sudralyapti: qo'yib yuborilguncha island joyidan qo'zg'almaydi.
+        if NSEvent.pressedMouseButtons != 0 { wait = max(wait, DisplayFollower.chosenDwell) }
+        guard wait > 0 else { return move(to: target.id) }
+        let work = DispatchWorkItem { [weak self] in self?.followDisplay(NSEvent.mouseLocation) }
+        displayMove = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+    }
+
+    /// Eski ekranda so'nadi, yangisida paydo bo'ladi: ekranlar orasida uchib o'tmaydi.
+    private func move(to id: CGDirectDisplayID) {
+        follower.reset()
+        moving = true
+        // Odatdagi 0.25 s emas: panel ko'chguncha to'liq so'nib ulgursin.
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = Self.displayFade
+            updateAlpha()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.displayFade + 0.03) { [weak self] in
+            guard let self else { return }
+            // Shu lahzada xabar ochildi: u eski ekranda ko'rinadi, ko'chish island yopilgach qaytadan boshlanadi.
+            guard !self.island.expanded else {
+                self.moving = false
+                return self.updateAlpha()
+            }
+            self.layoutPanel(on: id)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.markerDelay) {
+                self.moving = false
+                self.updateFullScreenVisibility()
+                self.updateAlpha()
+                self.trackMouse()
+            }
+        }
     }
 
     // MARK: State
@@ -1336,7 +1745,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func displayChanged(_ t: Track) {
         defer { lastTitle = t.title }
         syncLyrics()
-        guard !lastTitle.isEmpty, t.title != lastTitle, !hovering, island.page == .player else { return }
+        guard !lastTitle.isEmpty, t.title != lastTitle, !hovering, !panel.holdsKeyboard, island.page == .player else { return }
         showTemporarily(page: .player, for: Self.peekDuration)
     }
 
@@ -1346,11 +1755,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setExpanded(true)
         peek?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.hovering else { return }
+            guard let self, !self.hovering, !self.panel.holdsKeyboard else { return }
             self.setExpanded(false)
         }
         peek = work
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+    }
+
+    private func openFromMenuBar(_ page: Island.Page) {
+        if hiddenInFullScreen {
+            shownWithMenuBar = true
+            updateFullScreenVisibility()
+        }
+        peekMouse = NSEvent.mouseLocation
+        showTemporarily(page: page, for: Self.pinDuration)
+    }
+
+    /// Tezkor tugma: ochadi va klaviaturani oladi, ikkinchi marta bosilsa yopadi.
+    private func toggleFromShortcut() {
+        if panel.holdsKeyboard { return closeFromShortcut() }
+        // Hozirgina yopilgan bo'lsa kutib turgan yashirish ochiq island'ni olib ketmasin.
+        menuBarHide?.cancel()
+        menuBarHide = nil
+        if hiddenInFullScreen {
+            shownWithMenuBar = true
+            updateFullScreenVisibility()
+        }
+        peek?.cancel()
+        peekMouse = NSEvent.mouseLocation
+        let chosen = Shortcut.shared.page.flatMap { page in island.pages.first { $0.key == page } }
+        island.page = chosen ?? openingPage
+        panel.takeKeyboard()
+        setExpanded(true)
+    }
+
+    private func closeFromShortcut() {
+        hovering = false
+        setExpanded(false)
+        // Kursor notch ustida turgan bo'lsa ham island yopiq qoladi, qimirlaguncha.
+        peekMouse = NSEvent.mouseLocation
+        followMenuBar(NSEvent.mouseLocation)
+        showWaitingNotice()
+    }
+
+    private var openingPage: Island.Page {
+        Island.opening(playing: player.display.isPlaying, hasTrack: island.hasTrack,
+                       active: island.modules.active.map { (.module($0.module.id), $0.activity.level) })
     }
 
     private func updateVisibility(hasTrack: Bool) {
@@ -1361,39 +1811,91 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         syncVisible()
     }
 
-    /// Qo'shiq bo'lsa island doim ko'rinadi, bo'lmasa faqat ochiq paytda (hover yoki sozlamalar).
+    /// Qo'shiq (yoki faol modul) bo'lsa island doim ko'rinadi, bo'lmasa faqat ochiq paytda (hover yoki sozlamalar).
     private func syncVisible() {
-        let visible = island.hasTrack || island.expanded
+        let visible = island.hasTrack || island.expanded || !island.modules.active.isEmpty
         if island.visible != visible { island.visible = visible }
     }
 
     /// Matn faqat kursor island ustida turganda ochiladi va shundagina so'raladi. Qo'shiq almashganda yoki ovoz
-    /// o'zgarganda island bir zum ochilsa, ixcham holda qoladi.
+    /// o'zgarganda island bir zum ochilsa, ixcham holda qoladi. Yopiq island ostidagi qator yoqilgan bo'lsa,
+    /// matn har bir yangragan qo'shiq uchun so'raladi, qator esa matn topilgandagina chiqadi.
     private func syncLyrics() {
         let lyrics = Lyrics.shared
+        let ready = island.page == .player && island.hasTrack && lyrics.enabled
+        let supported = Lyrics.supports(player.display)
         // Yangi qo'shiqning ijrochisi yoki davomiyligi kechikib kelishi mumkin: ochiq turgan matn joyi shu zahoti
         // yig'ilsa, kursor island'dan tashqarida qolib, island yopilib ketardi.
-        let show = hovering && island.page == .player && island.hasTrack && lyrics.enabled && lyrics.open
-            && (Lyrics.supports(player.display) || island.showsLyrics)
+        let show = ready && (hovering || panel.holdsKeyboard) && lyrics.open && (supported || island.showsLyrics)
+        let line = ready && supported && lyrics.mode == .always && player.display.isPlaying && !hiddenInFullScreen
+        // Qulf ekranidagi pleyer matnni island'ning holatidan qat'i nazar ko'rsatadi.
+        let locked = lyrics.onLockScreen && lyrics.enabled && supported
+        if show || line || locked { lyrics.load(player.display) } else { lyrics.cancel() }
         if island.showsLyrics != show { island.showsLyrics = show }
-        if show { lyrics.load(player.display) } else { lyrics.cancel() }
+        let showLine = line && lyrics.hasLines
+        if island.showsLyricsLine != showLine { island.showsLyricsLine = showLine }
     }
 
     private func setExpanded(_ value: Bool) {
         syncLyrics()
         if island.expanded != value { island.expanded = value }
         if !value, island.page != .player { island.page = .player }
-        if !value { volumePeekMouse = nil }
+        if !value {
+            peekMouse = nil
+            panel.endTyping()
+        }
         panel.ignoresMouseEvents = !value
         syncVisible()
+    }
+
+    private func listenToModules() {
+        let modules = island.modules
+        modules.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                // Ochiq turgan modul o'chirildi.
+                if case .module = self.island.page, !self.island.pages.contains(self.island.page) { self.island.page = .home }
+                self.syncVisible()
+            }
+            .store(in: &subscriptions)
+        modules.notices
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.show($0) }
+            .store(in: &subscriptions)
+        modules.pointer
+            .sink { [weak self] in self?.trackMouse() }
+            .store(in: &subscriptions)
+        modules.start()
+    }
+
+    /// O'zi ochiladigan xabar. Foydalanuvchi island bilan ishlayotgan bo'lsa sahifa uning qo'li ostida almashmaydi.
+    private func show(_ notice: Notice) {
+        guard !hovering, !panel.holdsKeyboard, !hiddenInFullScreen else {
+            if notice.waits { waitingNotice = notice }
+            return
+        }
+        if notice.waits { waitingNotice = nil }
+        island.notice = notice
+        peekMouse = NSEvent.mouseLocation
+        showTemporarily(page: notice.page.map { .module($0) } ?? .notice, for: notice.duration)
+    }
+
+    /// Kursor island'dan ketdi yoki to'liq ekran yopildi: kutib turgan xabar endi chiqadi.
+    private func showWaitingNotice() {
+        guard let notice = waitingNotice, !hovering, !panel.holdsKeyboard, !hiddenInFullScreen else { return }
+        waitingNotice = nil
+        if notice.isCurrent() { show(notice) }
     }
 
     /// Ovoz uchun ikki yo'l: ochiq island ustida scroll (trackpad yoki g'ildirak) va klaviatura tugmalari (HUD).
     private func listenToVolume() {
         // Panel faqat island ochiq paytda sichqoncha hodisalarini oladi: yopiq island ustidagi scroll boshqa ilovaga ketadi.
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self, self.island.expanded, self.island.hasTrack, self.island.page == .player,
-                  AudioOutput.shared.canSetVolume else { return event }
+            if self?.turnPage(with: event) == true { return nil }
+            // Faqat island ustida: sozlamalar oynasidagi scroll ovozni o'zgartirmasin.
+            guard let self, event.window === self.panel, self.island.expanded, self.island.hasTrack,
+                  self.island.page == .player, AudioOutput.shared.canSetVolume else { return event }
             // Barmoqlar yuqoriga (yoki g'ildirak oldinga) - ovoz balandroq, "natural scrolling"dan qat'i nazar.
             let up = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
             let delta = event.hasPreciseScrollingDeltas ? up / 300 : up * 0.03
@@ -1408,11 +1910,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Faqat yopiq island uchun HUD. Ochiq island'da progress joyida qoladi, 🔊 belgisi darajani ko'rsatadi:
                 // aks holda har tugma bosilganda progress harakatsiz ovoz yo'lagiga almashib, "qotgandek" ko'rinardi.
                 guard let self, self.island.hasTrack, !self.island.expanded, !self.hiddenInFullScreen else { return }
-                self.volumePeekMouse = NSEvent.mouseLocation
+                self.peekMouse = NSEvent.mouseLocation
                 self.showTemporarily(page: .player, for: Self.volumePeekDuration)
                 self.island.volumeNudge += 1
             }
             .store(in: &subscriptions)
+    }
+
+    /// Ochiq island ustida yonga surish sahifani almashtiradi. Yo'nalish harakat boshida aniqlanadi va oxirigacha
+    /// o'zgarmaydi: ovozni sozlayotganda sahifa, sahifani almashtirayotganda ovoz o'zgarib ketmasin.
+    /// true - hodisa sahifa uchun ishlatildi.
+    private func turnPage(with event: NSEvent) -> Bool {
+        // Aniq qadamli sichqonchalarda bosqich yo'q: ular doim ovoz uchun.
+        guard event.hasPreciseScrollingDeltas, event.phase != [] || event.momentumPhase != [],
+              island.expanded, event.window === panel else { return false }
+        // Yonga suriladigan ro'yxat ustida barmoqlar ro'yxatni suradi, sahifani emas.
+        if event.phase == .began { swipe = isOverSideScroll(event) ? .other : .undecided(0, 0) }
+        switch swipe {
+        case .undecided(let x, let y):
+            let x = x + event.scrollingDeltaX, y = y + event.scrollingDeltaY
+            swipe = .undecided(x, y)
+            guard max(abs(x), abs(y)) > Self.swipeSlop else { return abs(x) > abs(y) }
+            swipe = abs(x) > abs(y) ? .pages(x) : .other
+        case .pages(let x):
+            let x = x + event.scrollingDeltaX
+            swipe = .pages(x)
+            guard abs(x) > Self.swipeDistance else { return true }
+            swipe = .done // bitta surish - bitta sahifa, inersiya hisobga olinmaydi
+            // Barmoqlar chapga ketsa keyingi sahifa, "natural scrolling"dan qat'i nazar.
+            island.turnPage((event.isDirectionInvertedFromDevice ? x : -x) < 0 ? 1 : -1)
+        case .done: break
+        case .other: return false
+        }
+        if case .other = swipe { return false }
+        return true
+    }
+
+    private func isOverSideScroll(_ event: NSEvent) -> Bool {
+        guard let scroll = panel.contentView?.hitTest(event.locationInWindow)?.enclosingScrollView,
+              let document = scroll.documentView else { return false }
+        return document.frame.width > scroll.contentView.bounds.width + 1
     }
 
     /// Kursor tinch turganda hech narsa ishlamaydi: birinchi harakat hodisasi 20 Hz taymerni uyg'otadi,
@@ -1432,6 +1969,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.trackMouse() }
             .store(in: &subscriptions)
+        // Matn yozib turib boshqa joy bosilsa, yozish tugaydi va island yopiladi.
+        typingMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
+            guard let self, self.panel.isTyping || self.panel.holdsKeyboard,
+                  // Yapon, xitoy va shu kabi tillarda variantlar oynasi ham boshqa jarayonniki.
+                  (self.panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+            if self.panel.holdsKeyboard { return self.closeFromShortcut() }
+            self.panel.endTyping()
+            self.trackMouse()
+        }
         waitForMouse()
     }
 
@@ -1464,25 +2010,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func trackMouse() {
-        let size = island.currentSize
+        let size = island.hoverSize
         var rect = NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
                           width: size.width, height: size.height + 1)
         if island.expanded { rect = rect.insetBy(dx: -6, dy: -6) }
+        let dragging = island.modules.all.first(where: \.isDragging)
+        dragging?.dragMoved(over: hiddenInFullScreen ? .zero : rect)
 
         let mouse = NSEvent.mouseLocation
-        if let peek = volumePeekMouse {
+        if hovering, heldHeight > size.height, !rect.contains(mouse) {
+            rect.origin.y -= heldHeight - size.height
+            rect.size.height += heldHeight - size.height
+        } else {
+            heldHeight = 0
+        }
+        if let peek = peekMouse {
             guard mouse != peek else { return }
-            volumePeekMouse = nil
+            peekMouse = nil
         }
         followMenuBar(mouse)
-        var inside = !hiddenInFullScreen && rect.contains(mouse)
+        var inside = !hiddenInFullScreen && !moving && rect.contains(mouse)
         // Slayder surilayotganda yoki qurilma menyusi ochiq turganda kursor chetga chiqsa ham island yopilmaydi.
-        if hovering, island.holding || NSEvent.pressedMouseButtons & 1 != 0 { inside = true }
+        let pressed = NSEvent.pressedMouseButtons & 1 != 0 && dragging == nil
+        if hovering, island.holding || panel.isTyping || pressed { inside = true }
         if inside != hovering {
             hovering = inside
             peek?.cancel()
+            if inside, let dragging {
+                island.page = .module(dragging.id)
+            } else if inside, !island.expanded || island.page == .notice {
+                island.page = openingPage
+            }
             setExpanded(inside)
+            if !inside { showWaitingNotice() }
         }
+        followDisplay(mouse)
     }
 
     /// To'liq ekranda menyu satri ochilsa, yashirilgan island ham u bilan birga chiqadi va kursor menyu satridan
@@ -1490,13 +2052,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func followMenuBar(_ mouse: NSPoint) {
         guard island.hideInFullScreen else { return }
         let overMenuBar = mouse.x >= screenFrame.minX && mouse.x <= screenFrame.maxX
-            && mouse.y <= screenFrame.maxY && mouse.y >= screenFrame.maxY - island.notch.height
+            && mouse.y <= screenFrame.maxY && mouse.y >= screenFrame.maxY - (island.menuBar ?? island.notch.height)
         if !shownWithMenuBar {
             guard hiddenInFullScreen, overMenuBar,
                   mouse.y >= screenFrame.maxY - 2 || isMenuBarOpen else { return }
             shownWithMenuBar = true
             updateFullScreenVisibility()
-        } else if hovering || overMenuBar {
+        } else if hovering || overMenuBar || pins?.isOpen == true || panel.holdsKeyboard {
             menuBarHide?.cancel()
             menuBarHide = nil
         } else if menuBarHide == nil {
