@@ -107,7 +107,9 @@ struct DemoStage: View {
         ZStack(alignment: .top) {
             LinearGradient(colors: [Color(red: 0.32, green: 0.27, blue: 0.55), Color(red: 0.12, green: 0.1, blue: 0.22)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            Rectangle().fill(.black.opacity(0.85)).frame(height: island.notch.height)
+            // Notch'siz ekranda qora kapsula ko'rinishi uchun menyu satri ochroq.
+            Rectangle().fill(island.floating ? .white.opacity(0.3) : .black.opacity(0.85))
+                .frame(height: island.menuBar ?? island.notch.height)
             IslandView(player: player, island: island)
                 .allowsHitTesting(false) // demo: tugmalar haqiqiy pleyerni boshqarmasin
         }

@@ -28,16 +28,20 @@ struct PageStrip: View {
     var accent: Color
     @ObservedObject private var language = Language.shared
     private static let cell: CGFloat = 26
+    private static let floatingCell: CGFloat = 34
 
     var body: some View {
         let pages = island.pages
         let side = (Island.expandedWidth - island.notch.width) / 2 - Island.pad
         let half = (pages.count + 1) / 2
         // Kattalashtirilgan ekranda notch kengroq: belgilar siqiladi, lekin uning ostiga kirib ketmaydi.
-        let cell = min(Self.cell, side / CGFloat(max(half, 1)))
+        // Notch'siz kartada o'rta bo'sh emas: belgilar bitta qator bo'lib markazda turadi.
+        let cell = island.floating
+            ? min(Self.floatingCell, (Island.expandedWidth - 2 * Island.pad) / CGFloat(max(pages.count, 1)))
+            : min(Self.cell, side / CGFloat(max(half, 1)))
         HStack(spacing: 0) {
             ForEach(pages.prefix(half), id: \.self) { button($0, cell) }
-            Spacer(minLength: 0)
+            if !island.floating { Spacer(minLength: 0) }
             ForEach(pages.dropFirst(half), id: \.self) { button($0, cell) }
         }
         // Belgilar chetdagi matn va tugmalar bilan bir chiziqda tursin.
