@@ -29,9 +29,10 @@ final class Language: ObservableObject {
     }
 }
 
-/// Ilovadagi barcha matnlar. Yangi matn shu yerga uchala tilda qo'shiladi: bittasi yetishmasa, kod yig'ilmaydi.
+/// Ilovadagi barcha matnlar. Yangi matn shu yerga (modul matnlari modul fayliga, `extension L`) uchala tilda
+/// qo'shiladi: bittasi yetishmasa, kod yig'ilmaydi.
 enum L {
-    private static func t(_ uz: String, _ ru: String, _ en: String) -> String {
+    static func t(_ uz: String, _ ru: String, _ en: String) -> String {
         switch Language.shared.current {
         case .ru: return ru
         case .en: return en
@@ -56,12 +57,52 @@ enum L {
     }
     static var lyricsFailed: String { t("Matnni yuklab bo'lmadi", "Не удалось загрузить текст", "Could not load the lyrics") }
 
+    // Taymer va batareya
+    static var timer: String { t("Taymer", "Таймер", "Timer") }
+    static var focus: String { t("Fokus", "Фокус", "Focus") }
+    static var rest: String { t("Tanaffus", "Перерыв", "Break") }
+    static var focusDone: String { t("Fokus tugadi, dam oling", "Фокус окончен, отдохните", "Focus is over, take a break") }
+    static var restDone: String { t("Tanaffus tugadi", "Перерыв окончен", "Break is over") }
+    static var reset: String { t("Boshidan", "Сбросить", "Reset") }
+    static var skip: String { t("O'tkazib yuborish", "Пропустить", "Skip") }
+    static var keepAwake: String {
+        t("Mac uxlamasin (qopqoq yopilsa baribir uxlaydi)", "Не давать Mac уснуть (при закрытой крышке уснёт)",
+          "Keep the Mac awake (it still sleeps with the lid closed)")
+    }
+    static var charging: String { t("Zaryadlagich ulandi", "Зарядка подключена", "Charger connected") }
+    static var batteryLow: String { t("Batareya kam qoldi", "Низкий заряд", "Battery is low") }
+
     // Sozlamalar
+    static var extras: String { t("Qo'shimcha", "Ещё", "Extras") }
+    static var battery: String { t("Batareya", "Батарея", "Battery") }
     static var settings: String { t("Sozlamalar", "Настройки", "Settings") }
-    static var back: String { t("Orqaga", "Назад", "Back") }
+    /// Interfeys tilidagi hafta kuni va sana: "shanba, 26-dekabr".
+    static func day(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: Language.shared.current.rawValue)
+        format.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+        return format.string(from: date)
+    }
+    static func greeting(_ date: Date) -> String {
+        switch Calendar.current.component(.hour, from: date) {
+        case 5..<12: return t("Xayrli tong", "Доброе утро", "Good morning")
+        case 12..<18: return t("Xayrli kun", "Добрый день", "Good afternoon")
+        default: return t("Xayrli kech", "Добрый вечер", "Good evening")
+        }
+    }
+    static var home: String { t("Bosh sahifa", "Главная", "Home") }
+    static var music: String { t("Musiqa", "Музыка", "Music") }
     static var color: String { t("Rang", "Цвет", "Color") }
     static var albumColor: String { t("Albomga mos", "Из обложки", "Album art") }
     static var appColor: String { t("Ilova rangi", "Цвет плеера", "Player app") }
+    static var lyricsOff: String { t("O'chiq", "Выкл", "Off") }
+    static var lyricsOpen: String { t("Ochganda", "В окне", "When open") }
+    static var lyricsAlways: String { t("Doim", "Всегда", "Always") }
+    static var lyricsAlwaysNote: String {
+        t("Har qo'shiq nomi, ijrochisi, davomiyligi onlayn xizmatga ketadi",
+          "Название, артист и длина каждой песни уходят в онлайн-сервис",
+          "Sends title, artist and length of every song to an online service")
+    }
     static var lyricsNote: String {
         t("Nomi, ijrochisi va davomiyligi onlayn matn xizmatiga yuboriladi",
           "Название, артист и длительность уходят в онлайн-сервис текстов",
@@ -75,9 +116,7 @@ enum L {
     }
     static var autoUpdate: String { t("Avtomatik yangilansin", "Скачивать обновления", "Download updates") }
     static var language: String { t("Til", "Язык", "Language") }
-    static var automatic: String { t("Avto", "Авто", "Auto") }
     static var feedback: String { t("Fikr bildirish", "Отзыв", "Feedback") }
-    static var update: String { t("Yangilash", "Обновить", "Update") }
     static var guide: String { t("Qo'llanma", "Инструкция", "Guide") }
     static var quit: String { t("Chiqish", "Выйти", "Quit") }
 
@@ -101,12 +140,12 @@ enum L {
           "Move the cursor to the camera and the player opens.")
     }
     static var stepSettings: String {
-        t("Sozlamalar island ichida", "Настройки внутри острова", "Settings live in the island")
+        t("Sozlamalar ⚙ tugmasida", "Настройки за кнопкой ⚙", "Settings are behind ⚙")
     }
     static var stepSettingsText: String {
-        t("Ochilgan island'dagi ⚙ tugmasi. Musiqa yo'q paytda ham notch'ga olib borsangiz ochiladi.",
-          "Кнопка ⚙ в открытом острове. Он открывается по наведению, даже когда музыка не играет.",
-          "The ⚙ button in the open island. It opens on hover even when nothing is playing.")
+        t("U ochilgan island'da, musiqa yo'q paytda ham. Barcha sozlamalar oynasi NowBar'ni qayta ochsangiz ham chiqadi.",
+          "Она в открытом острове, даже когда музыка не играет. Окно со всеми настройками появится и при повторном запуске NowBar.",
+          "It's in the open island, even when nothing is playing. Opening NowBar again also shows the window with all settings.")
     }
     static var start: String { t("Boshlash", "Начать", "Get started") }
 

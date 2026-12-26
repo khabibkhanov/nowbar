@@ -32,6 +32,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleVersion</key><string>$VERSION</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>NowBar shows your upcoming events at the notch. They stay on this Mac.</string>
     <key>SUFeedURL</key><string>$FEED_URL</string>
     <key>SUPublicEDKey</key><string>$PUBLIC_ED_KEY</string>
     <key>SUEnableAutomaticChecks</key><true/>
@@ -42,6 +43,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# macOS ruxsat oynasidagi izoh tizim tilida chiqadi (inglizchasi Info.plist'da).
+calendar_reason() {
+    mkdir -p "$APP/Contents/Resources/$1.lproj"
+    echo "NSCalendarsFullAccessUsageDescription = \"$2\";" > "$APP/Contents/Resources/$1.lproj/InfoPlist.strings"
+}
+calendar_reason uz "NowBar yaqin tadbirlarni notch'da ko'rsatadi. Ular shu Mac'dan chiqmaydi."
+calendar_reason ru "NowBar показывает ближайшие события у выреза. Они остаются на этом Mac."
+
 # Tashqi bog'liqliklar ilova ichiga (ditto symlink'larni saqlaydi).
 ditto vendor/sparkle/Sparkle.framework "$APP/Contents/Frameworks/Sparkle.framework"
 ditto vendor/MediaRemoteAdapter.framework "$APP/Contents/Frameworks/MediaRemoteAdapter.framework"
@@ -49,6 +58,7 @@ cp vendor/mediaremote-adapter.pl "$APP/Contents/Resources/"
 # Litsenziyalar binar bilan birga tarqatilishi shart (MIT, BSD-3).
 cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 # Ikonka scripts/render-assets.sh bilan yaratiladi (birinchi marta bo'lmasligi mumkin).
+cp assets/taps-icon.png "$APP/Contents/Resources/"
 [ -f assets/AppIcon.icns ] && cp assets/AppIcon.icns "$APP/Contents/Resources/"
 
 for ARCH in arm64 x86_64; do

@@ -13,13 +13,21 @@ enum AssetRenderer {
 
         let player = Player()
         player.showDemo()
-        // Saytga collapsed va expanded ketadi; lyrics, settings va idle dizaynni tekshirish uchun.
-        let states: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page, lyrics: Bool)] = [
-            ("collapsed", false, true, .player, false),
-            ("expanded", true, true, .player, false),
-            ("lyrics", true, true, .player, true),
-            ("settings", true, true, .settings, false),
-            ("idle", true, false, .player, false),
+        // Saytga collapsed va expanded ketadi; qolganlari dizaynni tekshirish uchun.
+        let states: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page, lyrics: Bool, timer: Bool)] = [
+            ("collapsed", false, true, .player, false, false),
+            ("expanded", true, true, .player, false, false),
+            ("lyrics", true, true, .player, true, false),
+            ("settings", true, true, .settings, false, false),
+            ("idle", true, false, .player, false, false),
+            ("lyrics-line", false, true, .player, true, false),
+            ("home", true, true, .home, false, true),
+            ("home-idle", true, false, .home, false, false),
+            ("timer", true, true, .module("timer"), false, true),
+            ("timer-collapsed", false, true, .player, false, true),
+            ("timer-only", false, false, .player, false, true),
+            ("notice", true, true, .notice, false, false),
+            ("more", true, true, .more, false, false),
         ]
         for state in states {
             let island = Island()
@@ -28,11 +36,77 @@ enum AssetRenderer {
             island.visible = true
             island.expanded = state.expanded
             island.showsLyrics = state.lyrics
+            island.showsLyricsLine = state.lyrics
             Lyrics.shared.showDemo(enabled: state.lyrics)
+            FocusTimer.shared.showDemo(running: state.timer)
+            island.notice = Notice(symbol: "bolt.fill", tint: .green, title: L.charging, text: "92%")
             let height = state.expanded ? island.expandedSize.height + 70 : 120
             let shot = DemoStage(player: player, island: island, animated: false)
-                .frame(width: 560, height: height)
+                .frame(width: Island.expandedWidth + 80, height: height)
             save(shot, scale: 2, to: dir.appendingPathComponent("island-\(state.name).png"))
+        }
+
+        for lyrics in [false, true] {
+            Lyrics.shared.showDemo(enabled: lyrics)
+            let shot = LockCard(player: player).frame(width: LockCard.panelSize.width, height: LockCard.panelSize.height)
+                .background(Color(red: 0.2, green: 0.25, blue: 0.4))
+            save(shot, scale: 2, to: dir.appendingPathComponent(lyrics ? "lock-lyrics.png" : "lock.png"))
+        }
+
+        // Notch'siz ekran (dizaynni tekshirish uchun): kapsula va karta.
+        let floating: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page, lyrics: Bool, timer: Bool)] = [
+            ("collapsed", false, true, .player, false, false),
+            ("lyrics-line", false, true, .player, true, false),
+            ("timer-collapsed", false, true, .player, false, true),
+            ("timer-only", false, false, .player, false, true),
+            ("expanded", true, true, .player, false, false),
+            ("home", true, true, .home, false, true),
+            ("settings", true, true, .settings, false, false),
+            ("idle", true, false, .player, false, false),
+            ("notice", true, true, .notice, false, false),
+        ]
+        for state in floating {
+            let island = Island()
+            island.fit(Display(id: 0, frame: .zero))
+            island.hasTrack = state.hasTrack
+            island.page = state.page
+            island.visible = true
+            island.expanded = state.expanded
+            island.showsLyricsLine = state.lyrics
+            island.notice = Notice(symbol: "bolt.fill", tint: .green, title: L.charging, text: "92%")
+            Lyrics.shared.showDemo(enabled: state.lyrics)
+            FocusTimer.shared.showDemo(running: state.timer)
+            save(DemoStage(player: player, island: island, animated: false)
+                    .frame(width: Island.expandedWidth + 80, height: state.expanded ? island.expandedSize.height + 70 : 120),
+                 scale: 2, to: dir.appendingPathComponent("floating-\(state.name).png"))
+        }
+
+        // Har bir modul sahifasi: module-<id>.png.
+        for module in Modules.shared.all {
+            module.showDemo()
+            guard module.pageHeight != nil else { continue } // ulangan narsa bo'lmasa ba'zisining sahifasi yo'q
+            let island = Island()
+            island.hasTrack = true
+            island.visible = true
+            island.expanded = true
+            island.page = .module(module.id)
+            save(DemoStage(player: player, island: island, animated: false)
+                    .frame(width: Island.expandedWidth + 80, height: island.expandedSize.height + 70),
+                 scale: 2, to: dir.appendingPathComponent("module-\(module.id).png"))
+        }
+
+        // Sozlamalar oynasi: settings-<bo'lim>.png.
+        for section in SettingsRoute.Section.allCases {
+            let route = SettingsRoute()
+            route.section = section
+            saveNative(SettingsWindow(player: player, island: Island(), route: route), size: SettingsWindow.size,
+                       to: dir.appendingPathComponent("settings-\(section).png"))
+        }
+
+        // Xush kelibsiz oynasi: welcome-<qadam>.png.
+        for step in WelcomeView.Step.allCases {
+            saveNative(WelcomeView(step: step) {}, size: CGSize(width: WelcomeView.width, height: WelcomeView.height),
+                       to: dir.appendingPathComponent("welcome-\(step).png"))
         }
 
         // Ijtimoiy tarmoq va GitHub ulashish rasmi (og:image, social preview): 1280x640.
@@ -45,6 +119,21 @@ enum AssetRenderer {
         // DMG oynasi foni (660x400): oddiy va Retina uchun, render-assets.sh bitta .tiff qiladi.
         save(DMGBackground(), scale: 1, to: dir.appendingPathComponent("dmg-bg.png"))
         save(DMGBackground(), scale: 2, to: dir.appendingPathComponent("dmg-bg@2x.png"))
+    }
+
+    /// ImageRenderer tizim elementlarini (tugma, ro'yxat) chiza olmaydi: ular ekranga chiqmaydigan oynada chiziladi.
+    @MainActor
+    private static func saveNative<V: View>(_ view: V, size: CGSize, to url: URL) {
+        _ = NSApplication.shared
+        let window = AppWindow.make(width: size.width) {} content: { _ in view }
+        window.setContentSize(size)
+        window.layoutIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5)) // ro'yxat qatorlari keyingi aylanishda joylashadi
+        guard let content = window.contentView?.superview,
+              let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        content.cacheDisplay(in: content.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        print("Saqlandi: \(url.lastPathComponent)")
     }
 
     @MainActor
@@ -83,7 +172,7 @@ struct SocialCard: View {
             }
             .fixedSize()
             DemoStage(player: player, island: island, animated: false)
-                .frame(width: 560, height: island.expandedSize.height + 70)
+                .frame(width: Island.expandedWidth + 80, height: island.expandedSize.height + 70)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .scaleEffect(1.05)
         }
