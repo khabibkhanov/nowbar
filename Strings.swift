@@ -72,7 +72,7 @@ enum L {
     static var batteryLow: String { t("Batareya kam qoldi", "Низкий заряд", "Battery is low") }
 
     // Sozlamalar
-    static var extras: String { t("Qo'shimcha", "Дополнительно", "Extras") }
+    static var extras: String { t("Qo'shimcha", "Ещё", "Extras") }
     static var battery: String { t("Batareya", "Батарея", "Battery") }
     static var settings: String { t("Sozlamalar", "Настройки", "Settings") }
     static var back: String { t("Orqaga", "Назад", "Back") }

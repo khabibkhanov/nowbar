@@ -24,8 +24,9 @@
 - Lives around the notch: album art and a live equalizer when collapsed, full controls when you hover.
 - Works with any app that reports "Now Playing" to macOS.
 - Synced lyrics under the player, from [LRCLIB](https://lrclib.net). Off by default.
+- Focus timer, keep-awake switch and battery notices. Off by default.
 - Accent color follows the album art, or the player's own color (Spotify green, YouTube red, ...).
-- Starts at login, appears only while something is playing.
+- Starts at login, appears only while something is playing, a timer is running or there is a battery notice.
 - Updates itself in the background (Sparkle, EdDSA-signed).
 - Sends nothing on its own. The only network traffic is the update check, feedback you choose to send, and lyrics if you turn them on: LRCLIB then gets the title, artist and length of a song while its lyrics are open.
 
@@ -45,13 +46,13 @@ Open **System Settings → Privacy & Security** and click **Open Anyway** at the
 
 ## How it compares
 
-There are many notch apps. NowBar does one thing - now playing - and tries to do it lightly.
+There are many notch apps. NowBar is about now playing first, with a few small extras that are off by default, and tries to do it lightly.
 
 | | NowBar | [The Boring Notch](https://github.com/TheBoredTeam/boring.notch) | NotchNook | Alcove |
 |---|---|---|---|---|
 | Price | Free | Free | Paid | Paid |
 | Open source | Yes (MIT) | Yes | No | No |
-| Scope | Now playing only | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
+| Scope | Now playing, optional timer and battery notices | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
 
 If you want a file shelf, calendar or HUD replacements, the others are a better fit.
 If you just want to see and control your music around the notch, with no setup, NowBar is for you.
