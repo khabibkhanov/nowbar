@@ -82,8 +82,9 @@ enum AssetRenderer {
         }
 
         // Har bir modul sahifasi: module-<id>.png.
-        for module in Modules.shared.all where module.pageHeight != nil {
+        for module in Modules.shared.all {
             module.showDemo()
+            guard module.pageHeight != nil else { continue } // ulangan narsa bo'lmasa ba'zisining sahifasi yo'q
             let island = Island()
             island.hasTrack = true
             island.visible = true
