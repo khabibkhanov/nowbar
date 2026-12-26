@@ -1268,15 +1268,35 @@ final class IslandPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     /// Hozir matn yozilyapti: kursor chetga chiqsa ham island yopilmaydi.
     var isTyping: Bool { isKeyWindow && firstResponder is NSTextView }
+    /// Klaviatura boshqa oynaga o'tganda chaqiriladi (Esc, Cmd+Tab, boshqa joy bosildi).
+    var onResignKey: () -> Void = {}
 
     override func cancelOperation(_ sender: Any?) { endTyping() }
 
+    override func resignKey() {
+        super.resignKey()
+        onResignKey()
+    }
+
+    /// Yozilayotgan maydon yo'qolsa (sahifa almashdi, tahrir tugadi) klaviatura island'da qolib ketmasin.
+    /// Keyingi aylanishda tekshiriladi: Enter bosilganda va maydondan maydonga o'tishda tanlov bir lahza bo'shaydi.
+    @discardableResult
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let done = super.makeFirstResponder(responder)
+        if isKeyWindow, !isTyping {
+            DispatchQueue.main.async { [weak self] in
+                if let self, !self.isTyping { self.endTyping() }
+            }
+        }
+        return done
+    }
+
     func endTyping() {
         guard isKeyWindow else { return }
-        makeFirstResponder(nil)
         // Klaviatura avvalgi oynaga qaytsin: faol bo'lmagan ilovaning paneli buni faqat ekrandan olinganda qiladi.
         orderOut(nil)
         orderFrontRegardless()
+        makeFirstResponder(nil) // qaytib chiqqan oynada AppKit birinchi maydonni o'zi tanlab qo'yadi
     }
 }
 
@@ -1286,6 +1306,8 @@ final class HostingView<Content: View>: NSHostingView<Content> {
     private var moveArea: NSTrackingArea?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// Tugma yoki bo'sh joy bosilganda klaviatura foydalanuvchi ilovasida qoladi: uni faqat matn maydoni oladi.
+    override var needsPanelToBecomeKey: Bool { false }
 
     // .activeAlways: NowBar hech qachon faol ilova bo'lmaydi, hodisalar baribir kelishi kerak.
     override func updateTrackingAreas() {
@@ -1500,7 +1522,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
+        panel.appearance = NSAppearance(named: .darkAqua) // island doim qora: matn maydonlari yorug' rejimda ham o'qilsin
         panel.ignoresMouseEvents = true
+        // Kursor chetda turib yozish tugasa, sichqoncha qimirlashini kutmay island yopiladi.
+        panel.onResignKey = { [weak self] in DispatchQueue.main.async { self?.trackMouse() } }
 
         desktopMarker = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -1849,7 +1874,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         // Matn yozib turib boshqa joy bosilsa, yozish tugaydi va island yopiladi.
         typingMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
-            guard let self, self.panel.isTyping else { return }
+            guard let self, self.panel.isTyping,
+                  // Yapon, xitoy va shu kabi tillarda variantlar oynasi ham boshqa jarayonniki.
+                  (self.panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
             self.panel.endTyping()
             self.trackMouse()
         }

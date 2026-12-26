@@ -104,6 +104,7 @@ final class Modules: ObservableObject {
         WeatherModule(),
         StatsModule(),
         ShelfModule(),
+        NotesModule(),
     ])
 
     let all: [IslandModule]
