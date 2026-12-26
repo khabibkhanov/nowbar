@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/khabibkhanov/nowbar/releases/latest"><img src="https://img.shields.io/github/v/release/khabibkhanov/nowbar?label=version" alt="Latest version"></a>
-  <a href="https://github.com/khabibkhanov/nowbar/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fnowbar.renth.uz%2Fapi%2Fbadge" alt="Installs"></a>
+  <a href="https://github.com/khabibkhanov/nowbar/releases"><img src="https://img.shields.io/github/downloads/khabibkhanov/nowbar/NowBar.dmg?label=downloads&color=brightgreen&displayAssetName=false" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-black?logo=apple" alt="macOS 14+">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/khabibkhanov/nowbar" alt="MIT License"></a>
 </p>
