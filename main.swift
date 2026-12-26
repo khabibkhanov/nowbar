@@ -1463,6 +1463,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncLyrics() }
             .store(in: &subscriptions)
+        Lyrics.shared.$onLockScreen
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncLyrics() }
+            .store(in: &subscriptions)
         // objectWillChange o'zgarishdan oldin keladi: bu yerda hali eski balandlik.
         island.objectWillChange
             .sink { [weak self] _ in
@@ -1750,7 +1755,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // yig'ilsa, kursor island'dan tashqarida qolib, island yopilib ketardi.
         let show = ready && hovering && lyrics.open && (supported || island.showsLyrics)
         let line = ready && supported && lyrics.mode == .always && player.display.isPlaying && !hiddenInFullScreen
-        if show || line { lyrics.load(player.display) } else { lyrics.cancel() }
+        // Qulf ekranidagi pleyer matnni island'ning holatidan qat'i nazar ko'rsatadi.
+        let locked = lyrics.onLockScreen && lyrics.enabled && supported
+        if show || line || locked { lyrics.load(player.display) } else { lyrics.cancel() }
         if island.showsLyrics != show { island.showsLyrics = show }
         let showLine = line && lyrics.hasLines
         if island.showsLyricsLine != showLine { island.showsLyricsLine = showLine }
@@ -1932,7 +1939,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var rect = NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
                           width: size.width, height: size.height + 1)
         if island.expanded { rect = rect.insetBy(dx: -6, dy: -6) }
-        let dragging = island.modules.pages.first(where: \.isDragging)
+        let dragging = island.modules.all.first(where: \.isDragging)
         dragging?.dragMoved(over: hiddenInFullScreen ? .zero : rect)
 
         let mouse = NSEvent.mouseLocation

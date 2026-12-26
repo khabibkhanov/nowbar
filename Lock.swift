@@ -210,6 +210,7 @@ final class LockPlayer: NSObject {
             NSLog("NowBar: qulf ekrani qatlami tayyor bo'lmadi")
             return
         }
+        Lyrics.shared.onLockScreen = true
         let host = HostingView(rootView: LockCard(player: player))
         host.sizingOptions = []
         new.contentView = host
@@ -233,6 +234,7 @@ final class LockPlayer: NSObject {
         check = nil
         guard let panel else { return }
         self.panel = nil
+        Lyrics.shared.onLockScreen = false
         panel.orderOut(nil)
         panel.contentView = nil // progress va ekvalayzer to'xtaydi
         panel.close()
@@ -245,9 +247,11 @@ final class LockPlayer: NSObject {
     }
 }
 
-/// Qulflangan ekrandagi karta: muqova, nom, progress va uchta tugma. Boshqa hech narsa (matn, xabar, modul) chiqmaydi.
+/// Qulflangan ekrandagi karta: muqova, nom, progress va uchta tugma. Matn yoqilgan bo'lib, bu qo'shiqqa topilsa,
+/// karta tepaga o'sib, hozirgi va keyingi qatorni ham ko'rsatadi. Boshqa hech narsa (xabar, modul) chiqmaydi.
 struct LockCard: View {
     @ObservedObject var player: Player
+    @ObservedObject private var lyrics = Lyrics.shared
     /// Progress surilayotgan joy (0...1).
     @State private var scrub: Double?
     @State private var shown = Equalizer.staticMode
@@ -261,9 +265,13 @@ struct LockCard: View {
     private static let radius: CGFloat = pad + Island.coverRadius
     static let size = CGSize(width: Island.expandedWidth - 2 * Island.ear,
                              height: pad + cover + rowGap + Island.progressHeight + controlGap + control + pad - 6)
+    /// Matn uzoqroqdan ham o'qilsin: island'dagidan kattaroq. Ikki qator hozirgisi, bitta keyingisi.
+    private static let lyricsSize: CGFloat = 17
+    private static let lyricsHeight: CGFloat = 72
+    private static let lyricsGap: CGFloat = 12
     /// Soya kesilmasligi uchun oyna kartadan kattaroq.
     private static let shadow: CGFloat = 40
-    static let panelSize = CGSize(width: size.width + 2 * shadow, height: size.height + 2 * shadow)
+    static let panelSize = CGSize(width: size.width + 2 * shadow, height: size.height + lyricsGap + lyricsHeight + 2 * shadow)
 
     /// Pastda foydalanuvchi rasmi va parol, tepada soat: karta ekranning pastdan uchdan bir qismidan boshlanadi.
     static func frame(on screen: CGRect) -> CGRect {
@@ -272,10 +280,16 @@ struct LockCard: View {
                       width: panelSize.width, height: panelSize.height)
     }
 
+    private var lines: [Lyrics.Line]? {
+        guard lyrics.enabled, Lyrics.supports(player.display), case .found(let lines) = lyrics.state else { return nil }
+        return lines
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         content
-            .frame(width: Self.size.width, height: Self.size.height)
+            .frame(width: Self.size.width,
+                   height: Self.size.height + (lines == nil ? 0 : Self.lyricsGap + Self.lyricsHeight), alignment: .top)
             .background {
                 ZStack {
                     Color.black
@@ -288,7 +302,10 @@ struct LockCard: View {
             .shadow(color: .black.opacity(0.35), radius: 20, y: 8)
             .opacity(shown ? 1 : 0)
             .offset(y: shown ? 0 : 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Pastki cheti qimirlamaydi: matn chiqsa karta paroldan uzoqqa, tepaga o'sadi.
+            .padding(.bottom, Self.shadow)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .animation(.spring(response: 0.42, dampingFraction: 0.86), value: lines == nil)
             .environment(\.colorScheme, .dark)
             .animation(.easeInOut(duration: 0.4), value: player.accent)
             .onAppear { withAnimation(.easeOut(duration: 0.35)) { shown = true } }
@@ -329,6 +346,12 @@ struct LockCard: View {
                 control("forward.fill", 21) { player.next() }
             }
             .frame(height: Self.control)
+            if let lines {
+                Color.clear.frame(height: Self.lyricsGap)
+                LyricsLines(player: player, lines: lines, size: Self.lyricsSize)
+                    .frame(height: Self.lyricsHeight)
+                    .transition(.opacity)
+            }
             Spacer(minLength: 0)
         }
         .padding([.horizontal, .top], Self.pad)
@@ -381,8 +404,8 @@ final class LockModule: IslandModule {
 extension L {
     static var lockScreen: String { t("Qulf ekrani", "Экран блокировки", "Lock screen") }
     static var lockScreenNote: String {
-        t("Musiqa ketayotganda pleyer qulflangan ekranda ham turadi. Qo'shiq nomi va muqovasini Mac'ni ochmasdan ko'rish mumkin.",
-          "Пока играет музыка, плеер виден и на заблокированном экране. Название и обложку видно без разблокировки Mac.",
-          "While music plays, the player also stays on the locked screen. Anyone near the Mac can see the title and artwork.")
+        t("Musiqa ketayotganda pleyer qulflangan ekranda ham turadi. Qo'shiq nomi, muqovasi va (yoqilgan bo'lsa) matnini Mac'ni ochmasdan ko'rish mumkin.",
+          "Пока играет музыка, плеер виден и на заблокированном экране. Название, обложку и текст (если включён) видно без разблокировки Mac.",
+          "While music plays, the player also stays on the locked screen. Anyone near the Mac can see the title, artwork and, if turned on, the lyrics.")
     }
 }

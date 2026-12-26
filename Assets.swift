@@ -46,6 +46,13 @@ enum AssetRenderer {
             save(shot, scale: 2, to: dir.appendingPathComponent("island-\(state.name).png"))
         }
 
+        for lyrics in [false, true] {
+            Lyrics.shared.showDemo(enabled: lyrics)
+            let shot = LockCard(player: player).frame(width: LockCard.panelSize.width, height: LockCard.panelSize.height)
+                .background(Color(red: 0.2, green: 0.25, blue: 0.4))
+            save(shot, scale: 2, to: dir.appendingPathComponent(lyrics ? "lock-lyrics.png" : "lock.png"))
+        }
+
         // Notch'siz ekran (dizaynni tekshirish uchun): kapsula va karta.
         let floating: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page, lyrics: Bool, timer: Bool)] = [
             ("collapsed", false, true, .player, false, false),

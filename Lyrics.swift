@@ -50,6 +50,8 @@ final class Lyrics: ObservableObject {
     /// Pleyerdagi tugma: matn ochiqmi.
     @Published private(set) var open = UserDefaults.standard.object(forKey: openKey) as? Bool ?? true
     @Published private(set) var state = State.loading
+    /// Qulf ekranida pleyer turibdi: yoqilgan matn o'sha yerda ham chiqadi.
+    @Published var onLockScreen = false
 
     private var song: Song?
     private var task: Task<Void, Never>?
@@ -273,7 +275,26 @@ extension Lyrics {
     }
 }
 
-/// Yopiq island ostidagi bitta qator. Ekran faqat qator almashganda yangilanadi: vaqtlari oldindan ma'lum.
+/// Hozir kuylanayotgan qator raqami (-1 - hali boshlanmagan). Ekran faqat qator almashganda yangilanadi: vaqtlari
+/// oldindan ma'lum.
+struct LyricsClock<Content: View>: View {
+    @ObservedObject var player: Player
+    let lines: [Lyrics.Line]
+    @ViewBuilder let content: (Int) -> Content
+
+    var body: some View {
+        let now = Date()
+        let position = player.position(at: now) + LyricsSection.lead
+        let changes = lines.filter { $0.time > position }.map { now.addingTimeInterval($0.time - position) }
+        TimelineView(.explicit([now] + changes)) { ctx in
+            // 0.01: aynan almashish lahzasida yaxlitlash xatosi eski qatorni qoldirmasin.
+            let position = player.position(at: ctx.date) + LyricsSection.lead + 0.01
+            content(lines.lastIndex { $0.time <= position } ?? -1)
+        }
+    }
+}
+
+/// Yopiq island ostidagi bitta qator.
 struct LyricsLine: View {
     @ObservedObject var player: Player
     let width: CGFloat
@@ -285,13 +306,7 @@ struct LyricsLine: View {
             let lines = Lyrics.split(all) {
                 ($0 as NSString).size(withAttributes: [.font: Self.font]).width <= width
             }
-            let now = Date()
-            let position = player.position(at: now) + LyricsSection.lead
-            let changes = lines.filter { $0.time > position }.map { now.addingTimeInterval($0.time - position) }
-            TimelineView(.explicit([now] + changes)) { ctx in
-                // 0.01: aynan almashish lahzasida yaxlitlash xatosi eski qatorni qoldirmasin.
-                let position = player.position(at: ctx.date) + LyricsSection.lead + 0.01
-                let index = lines.lastIndex { $0.time <= position } ?? -1
+            LyricsClock(player: player, lines: lines) { index in
                 Text(LyricsSection.text(lines, index))
                     .font(Font(Self.font))
                     .foregroundStyle(.white.opacity(0.85))
@@ -322,29 +337,7 @@ struct LyricsSection: View {
             case .missing: note(L.lyricsMissing)
             case .failed: note(L.lyricsFailed)
             case .found(let lines):
-                TimelineView(.periodic(from: .now, by: 0.25)) { ctx in
-                    let position = player.position(at: ctx.date) + Self.lead
-                    let index = lines.lastIndex { $0.time <= position } ?? -1
-                    VStack(spacing: 4) {
-                        Text(Self.text(lines, index))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
-                        if index + 1 < lines.count {
-                            Text(Self.text(lines, index + 1))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.white.opacity(0.45))
-                                .lineLimit(1)
-                        }
-                    }
-                    .multilineTextAlignment(.center)
-                    .id(index)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
-                                            removal: .opacity.combined(with: .offset(y: -8))))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .animation(.easeOut(duration: 0.25), value: index)
-                }
+                LyricsLines(player: player, lines: lines)
             }
         }
         .frame(height: Island.lyricsHeight)
@@ -362,5 +355,36 @@ struct LyricsSection: View {
             .foregroundStyle(.white.opacity(0.45))
             .lineLimit(1)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Hozirgi va keyingi qator: ochiq island'da va (kattaroq shriftda) qulf ekranida.
+struct LyricsLines: View {
+    @ObservedObject var player: Player
+    let lines: [Lyrics.Line]
+    var size: CGFloat = 13
+
+    var body: some View {
+        LyricsClock(player: player, lines: lines) { index in
+            VStack(spacing: 4) {
+                Text(LyricsSection.text(lines, index))
+                    .font(.system(size: size, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                if index + 1 < lines.count {
+                    Text(LyricsSection.text(lines, index + 1))
+                        .font(.system(size: size - 1.5))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .lineLimit(1)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .id(index)
+            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
+                                    removal: .opacity.combined(with: .offset(y: -8))))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeOut(duration: 0.25), value: index)
+        }
     }
 }
