@@ -1499,7 +1499,7 @@ struct AgentIcon: View {
     var body: some View {
         if let image = Self.image(of: tool) {
             // Tizim belgilarining chetida bo'sh joy bor: kvadratcha bilan bir xil ko'rinsin.
-            Image(nsImage: image).resizable().interpolation(.high).frame(width: side * 1.16, height: side * 1.16)
+            Image(nsImage: image).resizable().interpolation(.high).frame(width: side * 1.22, height: side * 1.22)
                 .frame(width: side, height: side)
         } else {
             Image(systemName: tool.symbol)
@@ -1516,7 +1516,19 @@ struct AgentIcon: View {
         if let image = images[tool.id] { return image }
         guard let app = tool.apps.lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first
         else { return nil }
-        let image = NSWorkspace.shared.icon(forFile: app.path)
+        // Tizim belgisi HDR bo'lishi mumkin: shundayligicha chizilsa butun island ranglari xiralashadi. Oddiy sRGB nusxasi olinadi.
+        let pixels = 128
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB),
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        let size = NSSize(width: pixels, height: pixels)
+        NSWorkspace.shared.icon(forFile: app.path).draw(in: NSRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
         images[tool.id] = image
         return image
     }
