@@ -104,6 +104,9 @@ kbd { font: 600 13px -apple-system, sans-serif; background: var(--card-2); borde
 .privacy p { color: var(--muted); font-size: 14.5px; }
 .privacy b { color: var(--text); }
 .final { text-align: center; padding: 110px 0 40px; }
+.donate { margin-top: 22px; }
+.donate-link { white-space: nowrap; }
+.donate-link img { width: 14px; height: 14px; vertical-align: -2px; }
 footer { border-top: 1px solid rgba(255, 255, 255, .05); margin-top: 80px; padding: 28px 0 40px; color: #6b6b75; font-size: 13px; }
 footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
