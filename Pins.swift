@@ -218,11 +218,14 @@ private final class PinItem: NSObject {
 
     func remove() {
         visibility = nil // o'zimiz olib tashlayapmiz, foydalanuvchi emas
-        // AppKit belgi bilan birga foydalanuvchi tanlagan joyni ham o'chiradi.
-        let key = "NSStatusItem Preferred Position " + item.autosaveName
-        let position = UserDefaults.standard.object(forKey: key)
+        setOpen(false)
+        // AppKit belgi bilan birga foydalanuvchi tanlagan joyni ham o'chiradi. Kalit nomi macOS versiyalarida farq qilishi mumkin.
+        let defaults = UserDefaults.standard, name: String = item.autosaveName
+        let positions = defaults.dictionaryRepresentation().filter {
+            $0.key.hasPrefix("NSStatusItem") && $0.key.contains("Position") && $0.key.hasSuffix(" " + name)
+        }
         NSStatusBar.system.removeStatusItem(item)
-        if let position { UserDefaults.standard.set(position, forKey: key) }
+        positions.forEach { defaults.set($0.value, forKey: $0.key) }
     }
 
     static func fit(_ text: String) -> String {
