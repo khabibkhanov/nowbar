@@ -65,7 +65,46 @@ header.menubar :is(a, button):focus-visible, .try:focus-visible { outline: 2px s
 .island.ready :is(.cover, .eq) { transition: left var(--t) var(--spring), right var(--t) var(--spring), top var(--t) var(--spring), width var(--t) var(--spring), height var(--t) var(--spring), border-radius var(--t), transform var(--t) var(--spring), box-shadow var(--t), opacity .2s; }
 .island.open .cover { left: var(--pad); top: calc(var(--bar-height) + 8px); width: 48px; height: 48px; border-radius: 10px; box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 40%, transparent); }
 .island.open .eq { right: var(--pad); top: calc(var(--bar-height) + 22px); transform: none; }
-.island:not(.on-player) :is(.cover, .eq) { opacity: 0; }
+.island.open:not(.on-player) :is(.cover, .eq), .island.timing:not(.open) .eq { opacity: 0; }
+
+/* Notch yonidagi sahifa belgilari */
+.island .strip { position: absolute; z-index: 2; inset: 0 calc(var(--pad) - 8px) auto; height: var(--bar-height); display: flex; opacity: 0; visibility: hidden; }
+.island.open .strip { opacity: 1; visibility: visible; transition: opacity .22s ease-out .14s; }
+.island .strip button { width: 30px; display: grid; place-items: center; font-size: 14px; color: rgba(255, 255, 255, .5); }
+.island .strip button:nth-child(3) { margin-left: auto; }
+.island .strip button[aria-current] { color: color-mix(in srgb, var(--accent) 80%, #fff); }
+
+/* Taymer halqasi: yopiq island'da ekvalayzer o'rnida */
+.island .dial { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; font-size: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.island .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke: rgba(255, 255, 255, .2); stroke-width: 2; }
+.island .dial circle + circle { stroke: #ff9e40; stroke-linecap: round; stroke-dasharray: var(--left, 100) 100; }
+.island .dial i { font-style: normal; }
+.island .wing { position: absolute; z-index: 1; right: 5px; top: calc((var(--bar-height) - 18px) / 2); opacity: 0; transition: opacity .2s; }
+.island.timing:not(.open) .wing { opacity: 1; }
+
+/* Bosh sahifa */
+.island .today { display: flex; align-items: center; gap: 12px; height: 40px; }
+.island .today > b { font: 600 30px/1 ui-rounded, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.island .today div { min-width: 0; }
+.island .today div > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.island .today div b { font-size: 13px; font-weight: 600; }
+.island .today div span { margin-top: 1px; font-size: 11.5px; color: rgba(255, 255, 255, .6); }
+.island .battery { display: flex; align-items: center; gap: 4px; margin-left: auto; font-weight: 500; color: rgba(255, 255, 255, .6); }
+.island .battery svg { font-size: 18px; }
+.island .now { display: flex; align-items: center; height: 42px; margin-top: 8px; padding: 0 4px 0 7px; border-radius: 10px; background: rgba(255, 255, 255, .08); }
+.island .now > button { width: 34px; height: 100%; display: grid; place-items: center; font-size: 16px; }
+.island .now .open-page { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 12px; text-align: left; }
+.island .now .dial { width: 28px; height: 28px; font-size: 11px; }
+.island .thumb { flex: none; width: 28px; height: 28px; border-radius: 6px; background-size: cover; }
+
+/* Taymer */
+.island .modes { display: grid; place-items: center; height: 30px; }
+.island .modes > * { grid-area: 1 / 1; }
+.island .modes b { font-size: 13px; font-weight: 600; color: var(--accent); }
+.island .finished .modes .segmented { visibility: hidden; }
+.island .digits { display: flex; align-items: center; justify-content: center; gap: 18px; height: 40px; margin: 4px 0; }
+.island .digits b { width: 110px; text-align: center; font: 600 30px/1 ui-rounded, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.island .digits button:disabled { opacity: 0; }
 .island .eq i { width: 3px; border-radius: 2px; background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 55%, transparent)); transform: scaleY(.18); }
 .island.playing .eq i { animation: island-eq .42s ease-in-out infinite alternate; }
 .island.playing .eq i:nth-child(2) { animation-duration: .58s; animation-delay: -.17s; }
@@ -105,10 +144,10 @@ header.menubar :is(a, button):focus-visible, .try:focus-visible { outline: 2px s
 .island .main { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 20px; }
 .island .with-lyrics .main { gap: 14px; }
 .island .main button { width: 30px; height: var(--control); display: grid; place-items: center; font-size: 19px; }
-.island .main button[data-do="play"] { font-size: 23px; }
+.island .main button:is([data-do="play"], [data-do="timerToggle"]) { font-size: 23px; }
 .island .main .mode { width: 22px; font-size: 15px; color: rgba(255, 255, 255, .45); }
-.island .main .mode[aria-pressed="true"], .island .extra .round[aria-pressed="true"] { color: color-mix(in srgb, var(--accent) 80%, #fff); }
-.island .extra { display: flex; gap: 6px; }
+.island .main .mode[aria-pressed="true"], .island .controls .round[aria-pressed="true"] { color: color-mix(in srgb, var(--accent) 80%, #fff); }
+.island .extra { display: flex; gap: 6px; margin-left: auto; }
 .island .round { width: var(--control); height: var(--control); flex: none; display: grid; place-items: center; font-size: 14px; color: rgba(255, 255, 255, .7); border-radius: 50%; background: rgba(255, 255, 255, .1); }
 
 .island .lyrics { display: none; height: 54px; margin-top: 8px; text-align: center; }

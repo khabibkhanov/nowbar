@@ -1,6 +1,7 @@
 // Sayt headeridagi NowBar: tashrif buyuruvchi ilovani yuklamasdan ishlatib ko'radi.
-// O'lchamlar, tartib va harakat main.swift'dagi IslandView va Settings.swift'dagi IslandSettings bilan bir xil.
-// Yangi sahifa (2.0.0 faoliyatlari) `pages` ga qo'shiladi: balandlik uning mazmunidan o'lchanadi.
+// Tartib va harakat main.swift'dagi IslandView, Home.swift va FocusTimer.swift'dagi sahifalar bilan bir xil, eni torroq.
+// Sozlamalar sahifasida ilova oynasidagi asosiy qatorlar ham bor: saytda alohida oyna yo'q.
+// Yangi sahifa `pages` ga qo'shiladi: balandlik uning mazmunidan o'lchanadi, belgisi notch yoniga o'zi chiqadi.
 import { icons } from './island/icons.js';
 import { createSound } from './island/sound.js';
 import { lyricAt, songs } from './island/songs.js';
@@ -17,6 +18,8 @@ const VOLUME_IDLE = 3000;    // ovoz qatoridan keyin progress qaytadi
 const LEAVE_DELAY = 180;     // kursor chetga bir lahza chiqsa yopilmasin
 const LYRICS_LEAD = 0.2;
 const REPEAT = ['off', 'all', 'one'];
+const TIMER = { focus: { minutes: 25, step: 5 }, rest: { minutes: 5, step: 1 } }; // FocusTimer.Mode
+const PAGE_ICONS = { home: 'home', player: 'music', timer: 'timer', settings: 'gear' };
 
 const sound = createSound();
 const state = {
@@ -27,11 +30,17 @@ const state = {
   shuffle: false, repeat: 'all',
   albumColor: true, lyrics: false, lyricsOpen: true, launchAtLogin: true, hideInFullScreen: true, autoUpdate: true,
   language: 'auto', upToDate: false,
+  mode: 'focus', minutes: { focus: TIMER.focus.minutes, rest: TIMER.rest.minutes }, endsAt: null, paused: null, finished: null, awake: false,
 };
 
 const song = () => songs[state.song];
 const text = () => strings[state.language === 'auto' ? pageLanguage : state.language];
 const position = () => Math.min(song().duration, state.elapsed + (state.playing ? (performance.now() - state.startedAt) / 1000 : 0));
+const timerActive = () => state.endsAt !== null || state.paused !== null;
+const timerTotal = () => state.minutes[state.mode] * 60;
+const timerLeft = () => (state.endsAt !== null ? Math.max(0, (state.endsAt - Date.now()) / 1000) : state.paused ?? timerTotal());
+/** Yopilganda va qayta ochilganda: avval yurayotgan taymer, keyin musiqa (Island.opening). */
+const mainPage = () => (timerActive() || state.finished ? 'timer' : 'player');
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // ---------- Belgilash ----------
@@ -42,7 +51,26 @@ const toggle = (key, label = key) => `<label class="row"><span data-text="${labe
 const segmented = (key, options) => `<div class="row"><span data-text="${key}"></span><div class="segmented" role="group" data-label="${key}">${
   options.map(([value, label]) => `<button type="button" data-${key}="${value}" ${strings.en[label] ? `data-text="${label}"` : ''}>${label}</button>`).join('')}</div></div>`;
 
+const dial = '<span class="dial"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.500"/><circle cx="10" cy="10" r="8.500" pathLength="100"/></svg><i></i></span>';
+
 const pages = {
+  home: `
+    <div class="today"><b data-el="clock"></b><div><b data-el="greeting"></b><span data-el="date"></span></div><span class="battery">82% ${icons.battery}</span></div>
+    <div class="now" data-el="nowTimer">
+      <button type="button" class="open-page" data-go="timer">${dial}<span class="names"><b data-el="timerName"></b><span data-timer="digits"></span></span></button>
+      ${control('timerToggle')}${control('timerReset', 'cancel')}
+    </div>
+    <div class="now">
+      <button type="button" class="open-page" data-go="player"><i class="thumb" data-el="thumb"></i><span class="names"><b data-el="homeTitle"></b><span data-el="homeArtist"></span></span></button>
+      ${control('play')}${control('next', 'next')}
+    </div>`,
+  timer: `
+    <div class="modes"><div class="segmented" role="group" data-label="timer"><button type="button" data-mode="focus" data-text="focus"></button><button type="button" data-mode="rest" data-text="rest"></button></div><b data-el="finished" role="status"></b></div>
+    <div class="digits">${iconButton('less', 'minus')}<b data-timer="digits"></b>${iconButton('more', 'plus')}</div>
+    <div class="controls">
+      <div class="main">${control('timerReset', 'reset', 'mode')}${control('timerToggle')}${control('skip', 'skip', 'mode')}</div>
+      <div class="extra">${iconButton('keepAwake', 'awake')}</div>
+    </div>`,
   player: `
     <div class="song"><div class="names"><b data-el="title"></b><span data-el="artist"></span></div></div>
     <div class="track">
@@ -58,15 +86,15 @@ const pages = {
       </div>
     </div>
     <div class="controls">
-      ${iconButton('settings', 'gear')}
+      ${iconButton('lyrics', 'lyrics')}
       <div class="main">
         ${control('shuffle', 'shuffle', 'mode')}${control('previous', 'previous')}${control('play')}${control('next', 'next')}${control('repeat', 'repeat', 'mode')}
       </div>
-      <div class="extra">${iconButton('lyrics', 'lyrics')}${iconButton('volume')}</div>
+      <div class="extra">${iconButton('volume')}</div>
     </div>
     <div class="lyrics" data-el="lyrics"><p><b data-el="lyric"></b><span data-el="lyricNext"></span></p></div>`,
   settings: `
-    <div class="title">${iconButton('back', 'back')}<b data-text="settings"></b><span>NowBar ${version}</span></div>
+    <div class="title"><b data-text="settings"></b><span>NowBar ${version}</span></div>
     ${segmented('color', [['album', 'albumColor'], ['app', 'appColor']])}
     ${toggle('lyrics')}
     <p class="note" data-text="lyricsNote"></p>
@@ -83,9 +111,11 @@ const pages = {
 root.innerHTML = `
   <div class="clip">
     <div class="art-glow" data-el="glow"></div>
+    <div class="strip" data-el="strip">${Object.entries(PAGE_ICONS).map(([name, icon]) => `<button type="button" data-go="${name}" data-help="${name === 'player' ? 'music' : name}">${icons[icon]}</button>`).join('')}</div>
     ${Object.entries(pages).map(([name, html]) => `<div class="page ${name}" data-page="${name}">${html}</div>`).join('')}
     <div class="cover" data-el="cover"></div>
     <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="wing" aria-hidden="true">${dial}</div>
   </div>
   <button type="button" class="opener" data-do="open" data-help="open" aria-expanded="false"></button>
   <div class="devices" role="group" data-label="output" data-el="devices"></div>`;
@@ -117,12 +147,28 @@ function renderTime() {
   el.left.textContent = `-${time(song().duration - now)}`;
   el.seek.setAttribute('aria-valuetext', `${time(now)} / ${time(song().duration)}`);
 
+  renderTimer();
+
   const line = lyricAt(song(), position() + LYRICS_LEAD);
   if (el.lyrics.dataset.line === `${state.song}:${line.index}`) return;
   el.lyrics.dataset.line = `${state.song}:${line.index}`;
   el.lyric.textContent = line.current;
   el.lyricNext.textContent = line.next;
   appear(el.lyrics.firstElementChild, 8, 250);
+}
+
+function renderTimer() {
+  const left = Math.ceil(timerLeft());
+  for (const node of all('[data-timer="digits"]')) node.textContent = time(left);
+  for (const node of all('.dial')) {
+    node.style.setProperty('--left', (left / timerTotal()) * 100);
+    node.lastElementChild.textContent = Math.ceil(left / 60);
+  }
+  const now = new Date();
+  const hour = now.getHours();
+  el.clock.textContent = `${hour}:${String(now.getMinutes()).padStart(2, '0')}`;
+  el.greeting.textContent = text().greetings[hour >= 5 && hour < 12 ? 0 : hour >= 12 && hour < 18 ? 1 : 2];
+  el.date.textContent = new Intl.DateTimeFormat(root.lang, { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
 }
 
 function appear(node, offset, duration) {
@@ -146,20 +192,30 @@ function render() {
   root.classList.toggle('playing', state.playing);
   root.classList.toggle('album', state.albumColor);
   root.classList.toggle('on-player', state.page === 'player');
+  root.classList.toggle('timing', timerActive());
   root.style.setProperty('--accent', state.albumColor ? current.accent : APP_COLOR);
 
   if (el.title.textContent !== current.title) {
-    el.title.textContent = current.title;
-    el.artist.textContent = current.artist;
-    el.title.parentElement.lang = el.lyrics.lang = current.lang;
-    el.cover.style.backgroundImage = el.glow.style.backgroundImage = `url(${current.cover})`;
+    el.title.textContent = el.homeTitle.textContent = current.title;
+    el.artist.textContent = el.homeArtist.textContent = current.artist;
+    el.title.parentElement.lang = el.homeTitle.parentElement.lang = el.lyrics.lang = current.lang;
+    el.cover.style.backgroundImage = el.thumb.style.backgroundImage = el.glow.style.backgroundImage = `url(${current.cover})`;
     el.seek.max = current.duration;
     appear(el.title.parentElement, 4, 300);
   }
 
-  setIcon(button.play, state.playing ? 'pause' : 'play');
-  button.play.title = state.playing ? t.pause : t.play;
-  button.play.setAttribute('aria-label', button.play.title);
+  playPause('play', state.playing, t.play);
+  playPause('timerToggle', state.endsAt !== null, t.start);
+  for (const node of all('[data-do="timerReset"]')) label(node, t.reset);
+  for (const node of all('.strip [data-go]')) node.toggleAttribute('aria-current', node.dataset.go === state.page);
+  el.strip.inert = !state.open;
+  el.nowTimer.hidden = !timerActive();
+  el.timerName.textContent = t[state.mode];
+  el.finished.textContent = state.finished ? t[`${state.finished}Done`] : '';
+  pageNodes.timer.classList.toggle('finished', state.finished !== null);
+  for (const node of all('[data-mode]')) press(node, node.dataset.mode === state.mode);
+  button.less.disabled = button.more.disabled = timerActive();
+  press(button.keepAwake, state.awake);
   setIcon(button.repeat, state.repeat === 'one' ? 'repeatOne' : 'repeat');
   press(button.repeat, state.repeat !== 'off');
   press(button.shuffle, state.shuffle);
@@ -201,6 +257,15 @@ function render() {
 
   renderTime();
   root.style.setProperty('--body', `${pageNodes[state.page].offsetHeight}px`);
+}
+
+const label = (node, name) => { node.title = name; node.setAttribute('aria-label', name); };
+
+function playPause(action, running, start) {
+  for (const node of all(`[data-do="${action}"]`)) {
+    setIcon(node, running ? 'pause' : 'play');
+    label(node, running ? text().pause : start);
+  }
 }
 
 const press = (node, on) => node.setAttribute('aria-pressed', on);
@@ -258,7 +323,32 @@ function setVolume(volume) {
 setInterval(() => {
   if (state.playing && position() >= song().duration) ended();
   else if (state.open) renderTime();
+  else if (state.endsAt !== null) renderTimer();
 }, 250);
+
+// ---------- Taymer ----------
+
+let alarm;
+
+/** Tugash vaqti saqlanadi, sekundlar sanalmaydi (FocusTimer). */
+function setTimer(changes) {
+  clearTimeout(alarm);
+  update({ endsAt: null, paused: null, finished: null, ...changes });
+  if (state.endsAt !== null) alarm = setTimeout(finishTimer, state.endsAt - Date.now());
+}
+
+function finishTimer() {
+  setTimer({ finished: state.mode, mode: state.mode === 'focus' ? 'rest' : 'focus' });
+  if (state.open) update({ page: 'timer' });
+  else peek();
+}
+
+function adjustTimer(direction) {
+  const { step } = TIMER[state.mode];
+  const now = state.minutes[state.mode];
+  const minutes = direction > 0 ? (Math.floor(now / step) + 1) * step : Math.floor((now - 1) / step) * step; // 1, 5, 10...
+  setTimer({ minutes: { ...state.minutes, [state.mode]: Math.min(180, Math.max(1, minutes)) } });
+}
 
 // ---------- Ochilish va yopilish ----------
 
@@ -276,12 +366,12 @@ function close() {
   clearTimeout(leaveTimer);
   if (!state.open) return;
   if (root.contains(document.activeElement)) document.activeElement.blur();
-  update({ open: false, page: 'player', showVolume: false, menu: false, scrub: null });
+  update({ open: false, page: mainPage(), showVolume: false, menu: false, scrub: null });
 }
 
 function peek() {
   if (!state.running) return;
-  open({ peeking: true });
+  open({ peeking: true, page: mainPage() });
   peekTimer = setTimeout(close, PEEK);
 }
 
@@ -296,7 +386,7 @@ function touchVolume() {
 }
 
 const actions = {
-  open() { open(); button.play.focus({ preventScroll: true }); },
+  open() { open(); pageNodes[state.page].querySelector('[data-do="play"], [data-do="timerToggle"]')?.focus({ preventScroll: true }); },
   previous, next,
   play() { playFrom(position(), { playing: !state.playing }); },
   shuffle() { update({ shuffle: !state.shuffle }); },
@@ -305,8 +395,12 @@ const actions = {
   mute() { update({ muted: !state.muted }); syncSound(); touchVolume(); },
   output() { update({ menu: !state.menu }); touchVolume(); },
   lyrics() { update({ lyricsOpen: !state.lyricsOpen }); },
-  settings() { update({ page: 'settings', showVolume: false, menu: false }); button.back.focus({ preventScroll: true }); },
-  back() { update({ page: 'player' }); button.settings.focus({ preventScroll: true }); },
+  timerToggle() { setTimer(state.endsAt !== null ? { paused: timerLeft() } : { endsAt: Date.now() + timerLeft() * 1000 }); },
+  timerReset() { setTimer({}); },
+  skip() { setTimer({ mode: state.mode === 'focus' ? 'rest' : 'focus' }); },
+  less() { adjustTimer(-1); },
+  more() { adjustTimer(1); },
+  keepAwake() { update({ awake: !state.awake }); },
   update() { update({ upToDate: true }); setTimeout(() => update({ upToDate: false }), 2000); },
   quit() { close(); playFrom(position(), { playing: false, running: false }); relaunch.focus({ preventScroll: true }); },
 };
@@ -314,8 +408,10 @@ const actions = {
 root.addEventListener('click', (event) => {
   const node = event.target.closest('button');
   if (!node) return;
-  const { do: action, color, language, device } = node.dataset;
+  const { do: action, go, mode, color, language, device } = node.dataset;
   if (action) actions[action]();
+  if (go) update({ page: go, showVolume: false, menu: false });
+  if (mode && mode !== state.mode) setTimer({ mode });
   if (color) update({ albumColor: color === 'album' });
   if (language) update({ language });
   if (device) { update({ device: Number(device), menu: false }); button.output.focus({ preventScroll: true }); touchVolume(); }
