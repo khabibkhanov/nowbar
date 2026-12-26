@@ -1403,6 +1403,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Klaviaturadan ovoz o'zgarganda island shuncha vaqt ochiq turadi.
     private static let volumePeekDuration: TimeInterval = 1.5
     private var waitingNotice: Notice?
+    /// Menyu satridagi belgidan ochilgan island, kursor ustiga kelmasa, shuncha vaqtdan keyin yopiladi.
+    private static let pinDuration: TimeInterval = 8
+    private var pins: MenuBarPins?
     /// Island pastlashganda (boshqa sahifa, bosh sahifadan qator ketdi) kursor island'dan tashqarida qolishi mumkin: u island ustiga qaytguncha yoki
     /// eski balandlikdan ham chiqib ketguncha island yopilmaydi.
     private var heldHeight: CGFloat = 0
@@ -1480,6 +1483,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         listenToVolume()
         listenToModules()
+        pins = MenuBarPins(player: player, island: island) { [weak self] in self?.openFromMenuBar($0) } close: { [weak self] in
+            guard let self, !self.hovering else { return } // macOS fokus ko'chganda ham yopishni so'raydi
+            self.setExpanded(false)
+        }
         player.start()
         startMouseTracking()
 
@@ -1707,6 +1714,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         peek = work
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+    }
+
+    private func openFromMenuBar(_ page: Island.Page) {
+        if hiddenInFullScreen {
+            shownWithMenuBar = true
+            updateFullScreenVisibility()
+        }
+        peekMouse = NSEvent.mouseLocation
+        showTemporarily(page: page, for: Self.pinDuration)
     }
 
     private func updateVisibility(hasTrack: Bool) {
@@ -1961,7 +1977,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   mouse.y >= screenFrame.maxY - 2 || isMenuBarOpen else { return }
             shownWithMenuBar = true
             updateFullScreenVisibility()
-        } else if hovering || overMenuBar {
+        } else if hovering || overMenuBar || pins?.isOpen == true {
             menuBarHide?.cancel()
             menuBarHide = nil
         } else if menuBarHide == nil {

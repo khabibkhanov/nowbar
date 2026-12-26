@@ -175,6 +175,19 @@ final class TimerModule: IslandModule {
             wing: AnyView(TimerRing()))
     }
 
+    override var menuBar: MenuBarStatus? {
+        let title = timer.mode == .focus ? L.focus : L.rest
+        if let done = timer.finished {
+            return MenuBarStatus(symbol: "timer", name: L.timer, text: "0:00", tip: done == .focus ? L.focusDone : L.restDone, active: true)
+        }
+        guard timer.isActive else { return MenuBarStatus(symbol: "timer", name: L.timer, tip: L.timer) }
+        let left = Int(timer.remaining(at: Date()).rounded(.up))
+        return MenuBarStatus(symbol: timer.endsAt == nil ? "pause.circle" : "timer", name: L.timer,
+                             text: MenuBarStatus.pad(TimerDigits.text(left), to: String(timer.minutes).count),
+                             tip: timer.endsAt == nil ? "\(title), \(L.pinPaused)" : title, active: true,
+                             until: timer.endsAt.flatMap { left > 0 ? $0.addingTimeInterval(1 - Double(left)) : nil })
+    }
+
     override func showDemo() { timer.showDemo(running: true) }
 
     override var pageHeight: CGFloat? { Self.height }
@@ -212,10 +225,12 @@ struct TimerDigits: View {
     var weight: Font.Weight
     @ObservedObject private var timer = FocusTimer.shared
 
+    static func text(_ left: Int) -> String { String(format: "%d:%02d", left / 60, left % 60) }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: timer.endsAt == nil ? 3600 : 0.5)) { ctx in
             let left = Int(timer.remaining(at: ctx.date).rounded(.up))
-            Text(String(format: "%d:%02d", left / 60, left % 60))
+            Text(Self.text(left))
                 .font(.system(size: size, weight: weight, design: .rounded).monospacedDigit())
         }
     }
