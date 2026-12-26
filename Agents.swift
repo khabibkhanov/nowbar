@@ -60,8 +60,8 @@ struct AgentTool: Identifiable {
     let ability: Ability
     /// Asbobning Mac ilovasi. O'rnatilgan bo'lsa uning haqiqiy belgisi ko'rinadi (belgilar NowBar ichida tarqatilmaydi).
     var apps: [String] = []
-    /// Shu papka bor bo'lsa asbob o'rnatilgan deb hisoblanadi (uy papkasiga nisbatan).
-    let folder: String
+    /// Terminal buyrug'ining nomi.
+    let command: String
     let config: Config
     /// So'rov island'da shuncha turadi (soniya), keyin asbobning o'z so'roviga qaytadi.
     var hold: TimeInterval = 0
@@ -71,7 +71,7 @@ struct AgentTool: Identifiable {
     static let all = [claude, codex, gemini, opencode, cursor]
 
     static let claude = AgentTool(
-        id: "claude", name: "Claude Code", symbol: "asterisk", ability: .answers, apps: ["com.anthropic.claudefordesktop"], folder: ".claude",
+        id: "claude", name: "Claude Code", symbol: "asterisk", ability: .answers, apps: ["com.anthropic.claudefordesktop"], command: "claude",
         config: .nested(path: ".claude/settings.json", unitsPerSecond: 1, hooks: [
             Hook(event: "UserPromptSubmit"),
             Hook(event: "PermissionRequest", asks: true),
@@ -87,7 +87,7 @@ struct AgentTool: Identifiable {
 
     /// Codex o'z so'rovini hook tugagandan keyingina ko'rsatadi: terminaldagi odam uzoq kutib qolmasin.
     static let codex = AgentTool(
-        id: "codex", name: "Codex", symbol: "chevron.left.forwardslash.chevron.right", ability: .answers, apps: ["com.openai.codex"], folder: ".codex",
+        id: "codex", name: "Codex", symbol: "chevron.left.forwardslash.chevron.right", ability: .answers, apps: ["com.openai.codex"], command: "codex",
         config: .nested(path: ".codex/hooks.json", unitsPerSecond: 1, hooks: [
             Hook(event: "UserPromptSubmit"),
             Hook(event: "PermissionRequest", asks: true),
@@ -100,7 +100,7 @@ struct AgentTool: Identifiable {
 
     /// Gemini'da ruxsat xabari faqat kuzatish uchun: hook ruxsat bera olmaydi.
     static let gemini = AgentTool(
-        id: "gemini", name: "Gemini CLI", symbol: "sparkle", ability: .status, folder: ".gemini",
+        id: "gemini", name: "Gemini CLI", symbol: "sparkle", ability: .status, command: "gemini",
         config: .nested(path: ".gemini/settings.json", unitsPerSecond: 1000, hooks: [
             Hook(event: "BeforeAgent"),
             Hook(event: "AfterTool"),
@@ -123,7 +123,7 @@ struct AgentTool: Identifiable {
         })
 
     static let opencode = AgentTool(
-        id: "opencode", name: "OpenCode", symbol: "terminal", ability: .answers, apps: ["ai.opencode.desktop"], folder: ".config/opencode",
+        id: "opencode", name: "OpenCode", symbol: "terminal", ability: .answers, apps: ["ai.opencode.desktop"], command: "opencode",
         config: .plugin(path: ".config/opencode/plugins/nowbar.js"),
         hold: 570,
         parse: { data in
@@ -144,7 +144,7 @@ struct AgentTool: Identifiable {
 
     /// Cursor'ning ruxsat hook'lari har buyruqda ishlaydi, "so'rov chiqdi" degan hodisasi yo'q: faqat tugaganini aytamiz.
     static let cursor = AgentTool(
-        id: "cursor", name: "Cursor", symbol: "cursorarrow", ability: .finish, apps: ["com.todesktop.230313mzl4w4u92"], folder: ".cursor",
+        id: "cursor", name: "Cursor", symbol: "cursorarrow", ability: .finish, apps: ["com.todesktop.230313mzl4w4u92"], command: "cursor-agent",
         config: .flat(path: ".cursor/hooks.json", hooks: [Hook(event: "stop")]),
         parse: { data in
             guard data["hook_event_name"] as? String == "stop", let session = data["conversation_id"] as? String
@@ -185,6 +185,32 @@ struct AgentTool: Identifiable {
     private static func hookAnswer(_ allow: Bool) -> [String: Any] {
         let decision = allow ? ["behavior": "allow"] : ["behavior": "deny", "message": "Denied by the user in NowBar."]
         return ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": decision]]
+    }
+}
+
+extension AgentTool {
+    /// GUI ilovaning PATH'i terminalnikidan qisqa: buyruq odatda o'rnatiladigan joylardan qidiriladi.
+    static func path(of command: String, home: URL) -> String? {
+        let manager = FileManager.default
+        func versions(_ folder: String, _ rest: String) -> [String] {
+            let folder = home.appendingPathComponent(folder)
+            let names = (try? manager.contentsOfDirectory(atPath: folder.path)) ?? []
+            return names.sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+                .map { folder.appendingPathComponent($0 + rest).path }
+        }
+        let folders = [".local/bin", ".claude/local", ".opencode/bin", ".bun/bin", ".npm-global/bin", ".volta/bin", ".cargo/bin",
+                       "Library/pnpm", ".asdf/shims", ".local/share/mise/shims"].map { home.appendingPathComponent($0).path }
+            + ["/opt/homebrew/bin", "/usr/local/bin"]
+            + versions(".nvm/versions/node", "/bin") + versions(".local/share/fnm/node-versions", "/installation/bin")
+        return folders.lazy.map { $0 + "/" + command }.first(where: manager.isExecutableFile)
+    }
+
+    var app: URL? { apps.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first }
+
+    /// Shu Mac'da bormi: terminal buyrug'i yoki Mac ilovasi. Sozlama papkasi yetmaydi, u o'chirilgandan keyin ham qoladi.
+    func isPresent(home: URL) -> Bool {
+        // Claude ilovasining o'zi (Claude Code'siz) agent emas.
+        Self.path(of: command, home: home) != nil || (id != Self.claude.id && app != nil)
     }
 }
 
@@ -1130,8 +1156,9 @@ final class AgentSetup: ObservableObject {
 
     /// Holat fayllarning o'zidan o'qiladi: foydalanuvchi hook'ni qo'lda o'chirgan bo'lishi mumkin.
     func refresh() {
-        let found = AgentTool.all.filter { isFolder(files.home.appendingPathComponent($0.folder)) }
-        let active = Set(found.filter(isInstalled).map(\.id))
+        let active = Set(AgentTool.all.filter(isInstalled).map(\.id))
+        // O'chirib tashlangan asbobning hook'i qolgan bo'lsa u ham ko'rinadi: aks holda uni olib tashlab bo'lmasdi.
+        let found = AgentTool.all.filter { $0.isPresent(home: files.home) || active.contains($0.id) }
         if found.map(\.id) != detected.map(\.id) { detected = found }
         if active != on { on = active }
     }
@@ -1150,6 +1177,11 @@ final class AgentSetup: ObservableObject {
         refresh()
     }
 
+    /// Oxirgi qadam foydalanuvchida: Codex yangi hook'ni o'zi tasdiqlatadi, NowBar buni aylanib o'tmaydi.
+    func needsTrust(_ tool: AgentTool) -> Bool {
+        tool.id == AgentTool.codex.id && on.contains(tool.id) && !heard.contains(tool.id)
+    }
+
     func mark(_ tool: AgentTool, heard isHeard: Bool) {
         guard heard.contains(tool.id) != isHeard else { return }
         if isHeard { heard.insert(tool.id) } else { heard.remove(tool.id) }
@@ -1160,11 +1192,6 @@ final class AgentSetup: ObservableObject {
         detected = AgentTool.all
         on = ["claude", "codex"]
         heard = ["claude"]
-    }
-
-    private func isFolder(_ url: URL) -> Bool {
-        var folder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &folder) && folder.boolValue
     }
 
     private func file(_ path: String) -> URL {
@@ -1332,6 +1359,8 @@ final class AgentSetup: ObservableObject {
     /// Yonma-yon vaqtinchalik faylga yozib, o'rniga almashtiradi: asbob yarim yozilgan faylni o'qib qolmaydi.
     private func write(_ data: Data, to url: URL, old: Data?) throws {
         let manager = FileManager.default
+        // Asbob o'rnatilgan, lekin hali ochilmagan bo'lsa sozlama papkasi ham yo'q.
+        try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let mode = try? manager.attributesOfItem(atPath: url.path)[.posixPermissions]
         let temporary = url.deletingLastPathComponent().appendingPathComponent(".nowbar-" + UUID().uuidString)
         guard manager.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: mode ?? 0o600])
@@ -1379,6 +1408,7 @@ final class AgentsModule: IslandModule {
 
     init(files: AgentFiles = .real) {
         setup = AgentSetup(files: files)
+        setup.refresh()
         server = AgentServer(path: files.socket.path)
         limits = AgentLimits(home: files.home)
         // Boshqa ilovalarning sozlamasiga hook qo'shadi: faqat foydalanuvchi o'zi yoqadi.
@@ -1396,9 +1426,16 @@ final class AgentsModule: IslandModule {
 
     override var title: String { L.agents }
     override var summary: String {
-        L.t("Claude Code, Codex va boshqalar: holati, ruxsat so'rovi, limiti",
-            "Claude Code, Codex и другие: статус, разрешения, лимиты",
-            "Claude Code, Codex and others: status, permissions, limits")
+        // Faqat shu Mac'da borlari aytiladi.
+        let names = setup.detected.prefix(2).map(\.name).joined(separator: ", ")
+        if names.isEmpty {
+            return L.t("Terminaldagi AI agentlar holati. Hozircha topilmadi",
+                       "Статус ИИ-агентов в терминале. Пока не найдены",
+                       "Status of AI agents in the terminal. None found yet")
+        }
+        return L.t("\(names): holati, ruxsat so'rovi, limiti",
+                   "\(names): статус, разрешения, лимиты",
+                   "\(names): status, permissions, limits")
     }
 
     override func start() {
@@ -1485,8 +1522,7 @@ struct AgentIcon: View {
 
     private static func image(of tool: AgentTool) -> NSImage? {
         if let image = images[tool.id] { return image }
-        guard let app = tool.apps.lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first
-        else { return nil }
+        guard let app = tool.app else { return nil }
         // Tizim belgisi HDR bo'lishi mumkin: shundayligicha chizilsa butun island ranglari xiralashadi. Oddiy sRGB nusxasi olinadi.
         let pixels = 128
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8,
@@ -1556,7 +1592,12 @@ struct AgentsPage: View {
     private var list: some View {
         VStack(spacing: 0) {
             header(L.agents) {
-                IslandIconButton(symbol: "slider.horizontal.3", help: L.agentTools) { screen.choosesTools = true }
+                // Ulanmagan asbob bo'lsa tugma nomi bilan turadi: hammasi shu sahifaning o'zida yoqiladi.
+                if setup.detected.contains(where: { !setup.on.contains($0.id) }) {
+                    IslandPill(title: L.agentConnect, symbol: "plus") { screen.choosesTools = true }
+                } else {
+                    IslandIconButton(symbol: "slider.horizontal.3", help: L.agentTools) { screen.choosesTools = true }
+                }
             }
             Color.clear.frame(height: AgentsModule.gap)
             if center.sessions.count > AgentsModule.rows {
@@ -1565,9 +1606,10 @@ struct AgentsPage: View {
                 rows
             }
             VStack(spacing: AgentsModule.rowGap) {
-                ForEach(limited) { AgentLimitCard(tool: $0, limits: limits.all[$0.id] ?? [], problem: limits.problems[$0.id], accent: accent) }
+                ForEach(limited) { AgentLimitCard(tool: $0, limits: limits.all[$0.id] ?? [], problem: limits.problems[$0.id], needsTrust: setup.needsTrust($0), accent: accent) }
             }
             .padding(.top, center.sessions.isEmpty || limited.isEmpty ? 0 : AgentsModule.rowGap)
+            .onAppear { if !Equalizer.staticMode { setup.refresh() } } // keyin o'rnatilgan asbob ham ko'rinsin
             // Sahifa ochilganda son yangi bo'lsin: Claude ilovasidagi ishlatish ham shu limitga kiradi.
             .onChange(of: limited.map(\.id), initial: true) {
                 if !Equalizer.staticMode { limited.forEach { limits.read($0, maxAge: AgentLimits.pageAge) } }
@@ -1647,12 +1689,13 @@ struct AgentToolList: View {
         return HStack(spacing: 8) {
             AgentIcon(tool: tool, side: 18)
             Text(tool.name).font(.system(size: 12)).foregroundStyle(.white.opacity(0.85)).layoutPriority(1)
-            Text(problem.map(L.agentProblem) ?? (needsTrust(tool) ? L.agentTrust : L.agentAbility(tool.ability)))
+            Text(problem.map(L.agentProblem) ?? (setup.needsTrust(tool) ? L.agentTrust : L.agentAbility(tool.ability)))
                 .font(.system(size: 10.5))
-                .foregroundStyle(problem != nil || needsTrust(tool) ? AgentWing.alert : .white.opacity(0.45))
+                .foregroundStyle(problem != nil || setup.needsTrust(tool) ? AgentWing.alert : .white.opacity(0.45))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: 0)
+            if problem == nil, setup.needsTrust(tool) { AgentTrustButton(tool: tool) }
             Toggle("", isOn: Binding(get: { isOn }, set: { setup.set(tool, on: $0) }))
                 .labelsHidden()
                 .toggleStyle(.switch)
@@ -1661,9 +1704,23 @@ struct AgentToolList: View {
         }
         .frame(height: Island.control)
     }
+}
 
-    private func needsTrust(_ tool: AgentTool) -> Bool {
-        tool.id == AgentTool.codex.id && setup.on.contains(tool.id) && !setup.heard.contains(tool.id)
+/// Codex ilovasi bor bo'lsa uni ochadi, faqat terminalda bo'lsa buyruqni nusxalaydi.
+struct AgentTrustButton: View {
+    let tool: AgentTool
+
+    var body: some View {
+        if let app = tool.app {
+            Button(L.agentOpen(tool.name)) { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }
+                .buttonStyle(.link).font(.system(size: 11))
+        } else {
+            Button(L.agentCopyHooks) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("/hooks", forType: .string)
+            }
+            .buttonStyle(.link).font(.system(size: 11))
+        }
     }
 }
 
@@ -1804,8 +1861,12 @@ extension L {
         }
     }
     static var agentTrust: String {
-        t("Codex'da /hooks orqali tasdiqlang", "подтвердите в Codex через /hooks", "trust it in Codex with /hooks")
+        AgentTool.codex.app != nil
+            ? t("Codex: Settings > Hooks da tasdiqlang", "подтвердите в Codex: Settings > Hooks", "trust it in Codex: Settings > Hooks")
+            : t("Codex'da /hooks orqali tasdiqlang", "подтвердите в Codex через /hooks", "trust it in Codex with /hooks")
     }
+    static var agentCopyHooks: String { t("/hooks nusxasi", "Копировать /hooks", "Copy /hooks") }
+    static var agentConnect: String { t("Agent ulash", "Подключить", "Connect") }
     static func agentProblem(_ problem: AgentSetup.Problem) -> String {
         switch problem {
         case .unreadable: return t("sozlama fayli buzuq, tegilmadi", "файл настроек с ошибкой, не изменён", "settings file is invalid, left as is")

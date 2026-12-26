@@ -81,14 +81,14 @@ final class AgentLimits: ObservableObject {
 
     /// Foydalanuvchining sozlamalari, hook'lari va MCP serverlari yuklanmaydi, seans tarixga yozilmaydi.
     static func askClaude(home: URL) -> Result<[AgentLimit], Failure> {
-        let places = [home.appendingPathComponent(".local/bin/claude").path, "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
-        guard let path = places.first(where: FileManager.default.isExecutableFile) else { return .failure(Failure(problem: .notFound)) }
+        guard let path = AgentTool.path(of: AgentTool.claude.command, home: home) else { return .failure(Failure(problem: .notFound)) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--setting-sources", "",
                              "--no-session-persistence", "--strict-mcp-config", "--tools", ""]
         process.environment = ["HOME": home.path, "USER": NSUserName(), "TMPDIR": NSTemporaryDirectory(),
-                               "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"]
+                               // npm orqali o'rnatilgani node'ni o'z yonidan topadi.
+                               "PATH": (path as NSString).deletingLastPathComponent + ":/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"]
         // Loyiha papkasi emas: Claude Code u yerdagi hech narsani o'qimasin.
         process.currentDirectoryURL = FileManager.default.temporaryDirectory
         let output = Pipe()
@@ -234,6 +234,7 @@ struct AgentLimitCard: View {
     let tool: AgentTool
     let limits: [AgentLimit]
     var problem: AgentLimits.Problem?
+    var needsTrust = false
     var accent: Color
 
     var body: some View {
@@ -247,7 +248,13 @@ struct AgentLimitCard: View {
                     Text(L.agentLimitUpdated(updated)).font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
                 }
             }
-            if limits.isEmpty {
+            if limits.isEmpty, needsTrust {
+                HStack(spacing: 8) {
+                    Text(L.agentTrust).font(.system(size: 11)).foregroundStyle(AgentWing.alert).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    AgentTrustButton(tool: tool)
+                }
+            } else if limits.isEmpty {
                 Text(L.agentLimitMissing(tool, problem ?? .unused))
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .leading)
