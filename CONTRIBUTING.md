@@ -6,7 +6,7 @@ Thanks for helping. A few things keep NowBar small and easy to maintain.
 
 - For anything bigger than a small fix, open an issue first so we can agree on the approach.
 - Keep it simple: no new dependencies unless they clearly pay for themselves.
-- NowBar must keep sending no data. Anything that adds network traffic needs a strong reason and must be visible to the user.
+- NowBar must keep sending no data by default (lyrics are opt-in and say what they send). Anything that adds network traffic needs a strong reason and must be visible to the user.
 
 ## Development
 

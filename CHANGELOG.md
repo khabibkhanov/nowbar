@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.0
+
+- Synced lyrics under the player: the current line and the next one. Turn them on in settings, then show or hide them with the button next to the volume. Lyrics come from LRCLIB, which gets the title, artist and length of a song only while its lyrics are open. Off by default.
+- The playback position is now exact to a fraction of a second (it could be up to a second ahead).
+
 ## 1.8.0
 
 - Volume in the island: the 🔊 button turns the progress bar into a volume slider with mute and a sound output menu (speakers, headphones, monitor). When the Mac cannot change the volume of the device (for example HDMI), the device name is shown instead.

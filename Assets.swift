@@ -13,12 +13,13 @@ enum AssetRenderer {
 
         let player = Player()
         player.showDemo()
-        // Saytga collapsed va expanded ketadi; settings va idle dizaynni tekshirish uchun.
-        let states: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page)] = [
-            ("collapsed", false, true, .player),
-            ("expanded", true, true, .player),
-            ("settings", true, true, .settings),
-            ("idle", true, false, .player),
+        // Saytga collapsed va expanded ketadi; lyrics, settings va idle dizaynni tekshirish uchun.
+        let states: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page, lyrics: Bool)] = [
+            ("collapsed", false, true, .player, false),
+            ("expanded", true, true, .player, false),
+            ("lyrics", true, true, .player, true),
+            ("settings", true, true, .settings, false),
+            ("idle", true, false, .player, false),
         ]
         for state in states {
             let island = Island()
@@ -26,6 +27,8 @@ enum AssetRenderer {
             island.page = state.page
             island.visible = true
             island.expanded = state.expanded
+            island.showsLyrics = state.lyrics
+            Lyrics.shared.showDemo(enabled: state.lyrics)
             let height = state.expanded ? island.expandedSize.height + 70 : 120
             let shot = DemoStage(player: player, island: island, animated: false)
                 .frame(width: 560, height: height)
