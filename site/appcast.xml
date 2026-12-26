@@ -3,19 +3,16 @@
     <channel>
         <title>NowBar</title>
         <item>
-            <title>1.8.0</title>
-            <pubDate>Tue, 22 Dec 2026 01:49:03 +0500</pubDate>
-            <sparkle:version>1.8.0</sparkle:version>
-            <sparkle:shortVersionString>1.8.0</sparkle:shortVersionString>
+            <title>1.9.0</title>
+            <pubDate>Sat, 26 Dec 2026 13:42:39 +0500</pubDate>
+            <sparkle:version>1.9.0</sparkle:version>
+            <sparkle:shortVersionString>1.9.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <description sparkle:format="plain-text"><![CDATA[
-- Volume in the island: the 🔊 button turns the progress bar into a volume slider with mute and a sound output menu (speakers, headphones, monitor). When the Mac cannot change the volume of the device (for example HDMI), the device name is shown instead.
-- Scroll over the open island with two fingers (or the mouse wheel) to change the volume.
-- The volume keys briefly open the island and show the new volume.
-- Seek by dragging the progress bar; the time follows the finger and the player jumps once you let go.
-- Shuffle and repeat buttons for players that support them (for example Apple Music).
+- Synced lyrics under the player: the current line and the next one. Turn them on in settings, then show or hide them with the button next to the volume. Lyrics come from an online lyrics service, which gets the title, artist and length of a song only while its lyrics are open. Off by default.
+- The playback position is now exact to a fraction of a second (it could be up to a second ahead).
 ]]></description>
-            <enclosure url="https://github.com/khabibkhanov/nowbar/releases/download/v1.8.0/NowBar-1.8.0.zip" length="2774140" type="application/octet-stream" sparkle:edSignature="ZOBliBSHUimNz1nub3647kV+YNXbAbIfs1C8Yc0BK1PlWfnMBoRnaMSdga4TG3SpSxukt+aH3xdbnKE9R6CtBA=="/>
+            <enclosure url="https://github.com/khabibkhanov/nowbar/releases/download/v1.9.0/NowBar-1.9.0.zip" length="2887673" type="application/octet-stream" sparkle:edSignature="dvinE/dBBjKlG1ohIwQ45yP0cQo3iluuXhy/hxUicfCzgXP/C3VUQpI9UJKPb+oNO3i727rCg0sm6JjNdYCSCw=="/>
         </item>
     </channel>
 </rss>
