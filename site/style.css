@@ -28,6 +28,16 @@ nav a:hover { color: var(--text); }
 .meta a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .meta a:hover { color: var(--text); }
 
+/* GitHub: belgi, yulduzlar va yuklab olishlar soni */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gh { display: inline-flex; align-items: center; }
+.gh svg, .repo svg { width: 16px; height: 16px; flex: none; }
+.repo { display: inline-flex; align-items: center; gap: 16px; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, .08); font-size: 14px; line-height: 1; text-decoration: none; transition: background .15s; }
+.repo:hover { background: rgba(255, 255, 255, .16); }
+.repo:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.repo > span { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.repo b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
 /* Hero */
 .hero { position: relative; text-align: center; padding: 88px 0 40px; }
 .hero::before { content: ""; position: absolute; inset: -200px -50% auto; height: 700px; background: radial-gradient(50% 50% at 50% 50%, rgba(250, 92, 115, .22), transparent 70%); z-index: -1; }
@@ -115,13 +125,3 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
 .langs b, .langs a { font-size: 12px; padding: 3px 8px; border-radius: 999px; }
 .langs b { background: rgba(255,255,255,.12); color: #fff; font-weight: 600; }
 .brew code { font-size: 13px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.06); user-select: all; }
-
-/* GitHub: belgi, yulduzlar va yuklab olishlar soni */
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.gh { display: inline-flex; align-items: center; }
-.gh svg, .repo svg { width: 16px; height: 16px; flex: none; }
-.repo { display: inline-flex; align-items: center; gap: 16px; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, .08); font-size: 14px; line-height: 1; text-decoration: none; transition: background .15s; }
-.repo:hover { background: rgba(255, 255, 255, .16); }
-.repo:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.repo > span { position: relative; display: inline-flex; align-items: center; gap: 6px; }
-.repo b { font-weight: 600; font-variant-numeric: tabular-nums; }
