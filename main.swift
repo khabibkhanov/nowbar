@@ -1774,6 +1774,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Tezkor tugma: ochadi va klaviaturani oladi, ikkinchi marta bosilsa yopadi.
     private func toggleFromShortcut() {
         if panel.holdsKeyboard { return closeFromShortcut() }
+        // Hozirgina yopilgan bo'lsa kutib turgan yashirish ochiq island'ni olib ketmasin.
+        menuBarHide?.cancel()
+        menuBarHide = nil
         if hiddenInFullScreen {
             shownWithMenuBar = true
             updateFullScreenVisibility()

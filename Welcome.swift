@@ -192,6 +192,8 @@ struct FeatureChoice: View {
     @ObservedObject var modules: Modules
     var accent: Color
     @ObservedObject private var lyrics = Lyrics.shared
+    /// O'chirib qayta yoqilsa avvalgi tanlov ("Doim") qaytadi.
+    @State private var lyricsMode = Lyrics.Mode.open
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 20, alignment: .top), GridItem(.flexible(), alignment: .top)],
@@ -201,7 +203,10 @@ struct FeatureChoice: View {
                     Binding(get: { module.isOn }, set: { module.isOn = $0 }))
             }
             row("quote.bubble", L.lyrics, L.lyricsSummary,
-                Binding(get: { lyrics.enabled }, set: { lyrics.setMode($0 ? .open : .off) }))
+                Binding(get: { lyrics.enabled }, set: { isOn in
+                    if !isOn { lyricsMode = lyrics.mode }
+                    lyrics.setMode(isOn ? lyricsMode : .off)
+                }))
         }
     }
 

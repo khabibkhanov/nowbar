@@ -199,8 +199,8 @@ extension AgentTool {
                 .map { folder.appendingPathComponent($0 + rest).path }
         }
         let folders = [".local/bin", ".claude/local", ".opencode/bin", ".bun/bin", ".npm-global/bin", ".volta/bin", ".cargo/bin",
-                       "Library/pnpm", ".asdf/shims", ".local/share/mise/shims"].map { home.appendingPathComponent($0).path }
-            + ["/opt/homebrew/bin", "/usr/local/bin"]
+                       "Library/pnpm", ".asdf/shims", ".local/share/mise/shims", "bin", ".yarn/bin", ".nix-profile/bin"].map { home.appendingPathComponent($0).path }
+            + ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin", "/run/current-system/sw/bin"]
             + versions(".nvm/versions/node", "/bin") + versions(".local/share/fnm/node-versions", "/installation/bin")
         return folders.lazy.map { $0 + "/" + command }.first(where: manager.isExecutableFile)
     }
@@ -209,8 +209,11 @@ extension AgentTool {
 
     /// Shu Mac'da bormi: terminal buyrug'i yoki Mac ilovasi. Sozlama papkasi yetmaydi, u o'chirilgandan keyin ham qoladi.
     func isPresent(home: URL) -> Bool {
-        // Claude ilovasining o'zi (Claude Code'siz) agent emas.
-        Self.path(of: command, home: home) != nil || (id != Self.claude.id && app != nil)
+        if Self.path(of: command, home: home) != nil { return true }
+        guard id == Self.claude.id else { return app != nil }
+        // Claude ilovasining o'zi agent emas: ichidagi Claude Code bir marta ochilgandagina yuklanadi.
+        return app != nil && FileManager.default.fileExists(
+            atPath: home.appendingPathComponent("Library/Application Support/Claude/claude-code").path)
     }
 }
 
@@ -1406,6 +1409,8 @@ final class AgentsModule: IslandModule {
         CGFloat(max(count, 1)) * Island.control + CGFloat(max(count, 1) - 1) * toolGap
     }
 
+    private var limitNotice: Notice?
+
     init(files: AgentFiles = .real) {
         setup = AgentSetup(files: files)
         setup.refresh()
@@ -1419,9 +1424,19 @@ final class AgentsModule: IslandModule {
         center.post = { [weak self] in self?.post($0) }
         center.onHeard = { [weak self] in self?.setup.mark($0, heard: true) }
         center.onEvent = { [weak self] in self?.limits.read($0) }
-        // Ruxsat so'rovi ko'rinib turgan bo'lsa uni yopib qo'ymasin.
-        limits.post = { [weak self] in if self?.center.requests.isEmpty == true { self?.post($0) } }
+        // Ruxsat so'rovi ko'rinib turgan bo'lsa uni yopib qo'ymasin: javobdan keyin chiqadi.
+        limits.post = { [weak self] in
+            self?.limitNotice = $0
+            self?.postLimit()
+        }
+        center.$requests.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.postLimit() }.store(in: &subscriptions)
         server.onMessage = { [weak self] in self?.center.receive($0) }
+    }
+
+    private func postLimit() {
+        guard center.requests.isEmpty, let notice = limitNotice else { return }
+        limitNotice = nil
+        if notice.isCurrent() { post(notice) }
     }
 
     override var title: String { L.agents }

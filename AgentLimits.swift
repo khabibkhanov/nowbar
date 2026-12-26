@@ -91,17 +91,26 @@ final class AgentLimits: ObservableObject {
                                "PATH": (path as NSString).deletingLastPathComponent + ":/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"]
         // Loyiha papkasi emas: Claude Code u yerdagi hech narsani o'qimasin.
         process.currentDirectoryURL = FileManager.default.temporaryDirectory
-        let output = Pipe()
+        // Quvur emas, fayl: osilib qolgan bola jarayon quvurni ochiq ushlab, o'qishni cheksiz to'xtatib qo'yardi.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("nowbar-usage-\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]),
+              let output = try? FileHandle(forWritingTo: file) else { return .failure(Failure(problem: .failed)) }
+        defer {
+            try? output.close()
+            try? FileManager.default.removeItem(at: file)
+        }
+        let ended = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in ended.signal() }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return .failure(Failure(problem: .failed)) }
-        let stop = DispatchWorkItem { process.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: stop)
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        stop.cancel()
-        return claudeLimits(data, now: Date())
+        if ended.wait(timeout: .now() + 30) == .timedOut {
+            process.terminate()
+            if ended.wait(timeout: .now() + 2) == .timedOut { kill(process.processIdentifier, SIGKILL) }
+            return .failure(Failure(problem: .failed))
+        }
+        return claudeLimits((try? Data(contentsOf: file)) ?? Data(), now: Date())
     }
 
     /// `usage_report` - Agent SDK'da hujjatlashtirilgan, lekin shakli o'zgarishi mumkin: topilmasa son ko'rsatilmaydi.
@@ -199,7 +208,8 @@ final class AgentLimits: ObservableObject {
             if limit.used >= Self.warning, !isSame || (old?.used ?? 0) < Self.warning {
                 post(Notice(symbol: "gauge.with.dots.needle.100percent", tint: AgentWing.alert,
                             title: L.agentLimitNear(tool.name, limit.used),
-                            text: L.agentLimitWindow(limit.minutes) + " · " + L.agentLimitResets(limit.resets, now: now)))
+                            text: L.agentLimitWindow(limit.minutes) + " · " + L.agentLimitResets(limit.resets, now: now),
+                            waits: true, isCurrent: { Date() < limit.resets }))
             }
         }
         list.sort { $0.minutes < $1.minutes }
