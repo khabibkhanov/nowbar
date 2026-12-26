@@ -22,7 +22,6 @@ struct IslandSettings: View {
             Color.clear.frame(height: island.notch.height + Island.topGap)
 
             HStack(spacing: 8) {
-                IslandIconButton(symbol: "chevron.left", help: L.back) { island.page = .player }
                 Text(L.settings)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)

@@ -391,7 +391,8 @@ final class Island: ObservableObject {
     static let wing: CGFloat = coverSmall + 2 * 5
     static let collapsedRadius: CGFloat = 12
 
-    static let expandedWidth: CGFloat = 360
+    /// Notch yonida har tomonga to'rttagacha sahifa belgisi sig'adi.
+    static let expandedWidth: CGFloat = 400
     /// Burchak radiusi = ichki chekinish + muqova radiusi (konsentrik): 26 = 16 + 10.
     static let expandedRadius: CGFloat = 26
     static let inset: CGFloat = 16
@@ -426,9 +427,23 @@ final class Island: ObservableObject {
     static let timerBody = expandedBody
     static let idleTile: CGFloat = 32
     static let idleBody = topGap + idleTile + bottomGap
-    static let maxBody = max(expandedBody + lyricsBody, settingsBody)
+    // Bosh sahifa: soat qatori, keyin har bir faol narsa (yoki "hech narsa") uchun homeGap va qator.
+    static let homeClock: CGFloat = 40
+    static let homeGap: CGFloat = 8
+    static let homeRow: CGFloat = 42
+    static func homeBody(rows: Int) -> CGFloat {
+        topGap + homeClock + CGFloat(max(rows, 1)) * (homeGap + homeRow) + bottomGap
+    }
+    static let maxBody = max(expandedBody + lyricsBody, settingsBody, homeBody(rows: 2))
 
-    enum Page { case player, settings, timer, notice }
+    enum Page: CaseIterable { case home, player, timer, settings, notice }
+
+    /// Island ochilganda qaysi sahifa chiqadi: hozir eng muhimi birinchi. Hech narsa faol bo'lmasa - bosh sahifa.
+    static func opening(playing: Bool, hasTrack: Bool, timerActive: Bool) -> Page {
+        if hasTrack, playing { return .player }
+        if timerActive { return .timer }
+        return hasTrack ? .player : .home
+    }
 
     @Published var expanded = false
     @Published var visible = false
@@ -456,17 +471,29 @@ final class Island: ObservableObject {
     }
     private static let timerKey = "timerEnabled"
     private static let batteryKey = "batteryNoticesEnabled"
-    /// Qo'shimcha funksiyalar sukut bo'yicha o'chiq: yoqilmaguncha island'da hech narsa o'zgarmaydi.
-    @Published var timerEnabled = UserDefaults.standard.bool(forKey: timerKey) {
+    /// Mac'dan tashqariga hech narsa yubormaydigan funksiyalar sukut bo'yicha yoqiq.
+    @Published var timerEnabled = UserDefaults.standard.object(forKey: timerKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(timerEnabled, forKey: Self.timerKey) }
     }
-    @Published var batteryNotices = UserDefaults.standard.bool(forKey: batteryKey) {
+    @Published var batteryNotices = UserDefaults.standard.object(forKey: batteryKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(batteryNotices, forKey: Self.batteryKey) }
     }
     /// Taymer boshlangan (AppDelegate FocusTimer'dan ko'chiradi): yopiq island'da halqa turadi.
     @Published var timerActive = false
     /// `.notice` sahifasidagi xabar.
     @Published var notice: Battery.Notice?
+    /// Notch yonidagi sahifalar, chapdan o'ngga. Sozlamalar doim oxirida.
+    var pages: [Page] { [.home, .player] + (timerEnabled ? [.timer] : []) + [.settings] }
+
+    /// Yon sahifaga o'tish (ikki barmoq bilan surish). Chetda to'xtaydi.
+    func turnPage(_ step: Int) {
+        guard let index = pages.firstIndex(of: page), pages.indices.contains(index + step) else { return }
+        page = pages[index + step]
+    }
+
+    /// Bosh sahifadagi qatorlar soni.
+    var activeCount: Int { (hasTrack ? 1 : 0) + (timerActive ? 1 : 0) }
+
     var showGuide: () -> Void = {}
     var showFeedback: () -> Void = {}
 
@@ -479,6 +506,7 @@ final class Island: ObservableObject {
         let player = Self.expandedBody + (showsLyrics ? Self.lyricsBody : 0)
         let body: CGFloat
         switch page {
+        case .home: body = Self.homeBody(rows: activeCount)
         case .settings: body = Self.settingsBody
         case .timer: body = Self.timerBody
         case .notice: body = Self.idleBody
@@ -737,7 +765,9 @@ struct IslandView: View {
             ZStack(alignment: .topLeading) {
                 if island.expanded {
                     Group {
-                        if island.page == .settings {
+                        if island.page == .home {
+                            HomePage(player: player, island: island)
+                        } else if island.page == .settings {
                             IslandSettings(player: player, island: island)
                         } else if island.page == .timer {
                             TimerPage(island: island, accent: player.accent)
@@ -750,6 +780,9 @@ struct IslandView: View {
                         }
                     }
                     .transition(Self.contentTransition)
+                    if island.page != .notice {
+                        PageStrip(island: island, accent: player.accent).transition(Self.contentTransition)
+                    }
                 }
                 // Muqova va ekvalayzer faqat pleyer sahifasida, qo'shiq bor paytda.
                 let showArt = island.hasTrack && island.page == .player
@@ -908,10 +941,10 @@ struct IslandView: View {
             Color.clear.frame(height: 8)
 
             ZStack {
-                // O'yin tugmalari aniq o'rtada: ⚙ chap chetda, 🔊 o'ng chetda (simmetriya).
+                // O'yin tugmalari aniq o'rtada: matn chap chetda, 🔊 o'ng chetda (simmetriya).
                 // Aralash va takrorlash faqat pleyer ularni bildirsa (Apple Music); Spotify bermaydi.
-                // Beshta tugma va matn (yoki taymer) tugmasi birga chiqsa oraliq torayadi: chetdagi ikki tugmaga joy qolsin.
-                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? (lyrics.enabled || island.timerEnabled ? 14 : 20) : 30) {
+                // Beshta tugma va matn tugmasi birga chiqsa oraliq torayadi: chetdagi tugmaga joy qolsin.
+                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? (lyrics.enabled ? 16 : 20) : 30) {
                     if t.shuffleMode != 0 {
                         mode("shuffle", on: t.shuffleMode != 1, help: L.shuffle) { player.toggleShuffle() }
                     }
@@ -924,14 +957,12 @@ struct IslandView: View {
                         }
                     }
                 }
-                HStack(spacing: 6) {
-                    IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
-                    if island.timerEnabled { TimerButton(island: island, accent: player.accent) }
-                    Spacer()
+                HStack {
                     if lyrics.enabled, Lyrics.supports(t) {
                         IslandIconButton(symbol: "quote.bubble.fill", help: L.lyrics,
                                          highlight: lyrics.open ? player.accent : nil) { lyrics.toggleOpen() }
                     }
+                    Spacer()
                     VolumeButton(active: showVolume, accent: player.accent) {
                         withAnimation(Self.rowSwap) { showVolume.toggle() }
                         volumeTouch += 1
@@ -970,14 +1001,9 @@ struct IslandView: View {
         }
     }
 
-    /// Hech narsa qo'yilmaganda (faqat hover'da ko'rinadi): ishora va sozlamalarga yo'l.
+    /// Musiqa sahifasi, hech narsa qo'yilmaganda (faqat hover'da ko'rinadi).
     private var idleContent: some View {
-        messageRow("music.note", .white.opacity(0.7), L.nothingPlaying, L.playSomething) {
-            HStack(spacing: 6) {
-                if island.timerEnabled { TimerButton(island: island, accent: player.accent) }
-                IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
-            }
-        }
+        messageRow("music.note", .white.opacity(0.7), L.nothingPlaying, L.playSomething) { EmptyView() }
     }
 
     /// Zaryadlagich ulandi yoki batareya kam: bir necha soniyaga ochiladi.
@@ -1237,6 +1263,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Batareya xabari va tugagan taymer shuncha vaqt ko'rinib turadi.
     private static let noticeDuration: TimeInterval = 4
     private static let timerDoneDuration: TimeInterval = 8
+    /// Pastroq sahifaga o'tilganda kursor island'dan tashqarida qolishi mumkin: u yangi sahifa ustiga kelguncha yoki
+    /// eski sahifa joyidan ham chiqib ketguncha island yopilmaydi.
+    private var heldHeight: CGFloat = 0
+    private enum Swipe { case undecided(CGFloat, CGFloat), pages(CGFloat), done, other }
+    private var swipe = Swipe.other
+    private static let swipeSlop: CGFloat = 4
+    private static let swipeDistance: CGFloat = 40
     private var lastMouse = NSPoint.zero
     private var lastMouseMove = Date.distantPast
     /// Island to'liq ekranda menyu satri bilan birga vaqtincha ko'rsatilganmi.
@@ -1283,6 +1316,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Lyrics.shared.$mode.combineLatest(Lyrics.shared.$open, Lyrics.shared.$state.removeDuplicates())
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncLyrics() }
+            .store(in: &subscriptions)
+        // $page qiymat o'zgarishidan oldin xabar beradi: bu yerda hali eski sahifaning balandligi.
+        island.$page
+            .dropFirst()
+            .sink { [weak self] _ in
+                guard let self, self.hovering else { return }
+                self.heldHeight = max(self.heldHeight, self.island.hoverSize.height)
+            }
             .store(in: &subscriptions)
         // Sozlamalarda yoqilgan zahoti emas, pleyer sahifasiga qaytilganda so'raladi.
         island.$page
@@ -1502,9 +1543,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         island.$timerEnabled
             .filter { !$0 }
-            .sink { _ in
+            .sink { [weak self] _ in
                 timer.reset()
                 KeepAwake.shared.set(false)
+                if self?.island.page == .timer { self?.island.page = .home }
             }
             .store(in: &subscriptions)
 
@@ -1531,6 +1573,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func listenToVolume() {
         // Panel faqat island ochiq paytda sichqoncha hodisalarini oladi: yopiq island ustidagi scroll boshqa ilovaga ketadi.
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            if self?.turnPage(with: event) == true { return nil }
             guard let self, self.island.expanded, self.island.hasTrack, self.island.page == .player,
                   AudioOutput.shared.canSetVolume else { return event }
             // Barmoqlar yuqoriga (yoki g'ildirak oldinga) - ovoz balandroq, "natural scrolling"dan qat'i nazar.
@@ -1552,6 +1595,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.island.volumeNudge += 1
             }
             .store(in: &subscriptions)
+    }
+
+    /// Ochiq island ustida yonga surish sahifani almashtiradi. Yo'nalish harakat boshida aniqlanadi va oxirigacha
+    /// o'zgarmaydi: ovozni sozlayotganda sahifa, sahifani almashtirayotganda ovoz o'zgarib ketmasin.
+    /// true - hodisa sahifa uchun ishlatildi.
+    private func turnPage(with event: NSEvent) -> Bool {
+        guard event.hasPreciseScrollingDeltas, island.expanded, event.window === panel else { return false }
+        if event.phase == .began { swipe = .undecided(0, 0) }
+        switch swipe {
+        case .undecided(let x, let y):
+            let x = x + event.scrollingDeltaX, y = y + event.scrollingDeltaY
+            swipe = .undecided(x, y)
+            guard max(abs(x), abs(y)) > Self.swipeSlop else { return abs(x) > abs(y) }
+            swipe = abs(x) > abs(y) ? .pages(x) : .other
+        case .pages(let x):
+            let x = x + event.scrollingDeltaX
+            swipe = .pages(x)
+            guard abs(x) > Self.swipeDistance else { return true }
+            swipe = .done // bitta surish - bitta sahifa, inersiya hisobga olinmaydi
+            // Barmoqlar chapga ketsa keyingi sahifa, "natural scrolling"dan qat'i nazar.
+            island.turnPage((event.isDirectionInvertedFromDevice ? x : -x) < 0 ? 1 : -1)
+        case .done: break
+        case .other: return false
+        }
+        if case .other = swipe { return false }
+        return true
     }
 
     /// Kursor tinch turganda hech narsa ishlamaydi: birinchi harakat hodisasi 20 Hz taymerni uyg'otadi,
@@ -1609,6 +1678,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if island.expanded { rect = rect.insetBy(dx: -6, dy: -6) }
 
         let mouse = NSEvent.mouseLocation
+        if hovering, heldHeight > size.height, !rect.contains(mouse) {
+            rect.origin.y -= heldHeight - size.height
+            rect.size.height += heldHeight - size.height
+        } else {
+            heldHeight = 0
+        }
         if let peek = peekMouse {
             guard mouse != peek else { return }
             peekMouse = nil
@@ -1621,8 +1696,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hovering = inside
             peek?.cancel()
             if inside, !island.expanded || island.page == .notice {
-                // Musiqa yo'q, taymer yurayapti: kursor olib borilganda taymerning o'zi ochiladi.
-                island.page = !island.hasTrack && island.timerActive ? .timer : .player
+                island.page = Island.opening(playing: player.display.isPlaying, hasTrack: island.hasTrack,
+                                             timerActive: island.timerActive)
             }
             setExpanded(inside)
         }

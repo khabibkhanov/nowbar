@@ -21,6 +21,8 @@ enum AssetRenderer {
             ("settings", true, true, .settings, false, false),
             ("idle", true, false, .player, false, false),
             ("lyrics-line", false, true, .player, true, false),
+            ("home", true, true, .home, false, true),
+            ("home-idle", true, false, .home, false, false),
             ("timer", true, true, .timer, false, true),
             ("timer-collapsed", false, true, .player, false, true),
             ("timer-only", false, false, .player, false, true),

@@ -122,20 +122,6 @@ final class KeepAwake: ObservableObject {
     }
 }
 
-/// Pleyer sahifasidagi taymer tugmasi: taymer yurganda yoki Mac uyg'oq tutilganda aksent rangda.
-struct TimerButton: View {
-    @ObservedObject var island: Island
-    var accent: Color
-    @ObservedObject private var timer = FocusTimer.shared
-    @ObservedObject private var awake = KeepAwake.shared
-
-    var body: some View {
-        IslandIconButton(symbol: "timer", help: L.timer, highlight: timer.isActive || awake.isOn ? accent : nil) {
-            island.page = .timer
-        }
-    }
-}
-
 /// Yopiq island'ning o'ng qanotida ekvalayzer o'rnida: qolgan ulush halqasi va daqiqa.
 struct TimerRing: View {
     var accent: Color
@@ -158,6 +144,21 @@ struct TimerRing: View {
             }
         }
         .frame(width: Island.coverSmall, height: Island.coverSmall)
+    }
+}
+
+/// Qolgan vaqt raqamlari (taymer sahifasi va bosh sahifa).
+struct TimerDigits: View {
+    var size: CGFloat
+    var weight: Font.Weight
+    @ObservedObject private var timer = FocusTimer.shared
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: timer.endsAt == nil ? 3600 : 0.5)) { ctx in
+            let left = Int(timer.remaining(at: ctx.date).rounded(.up))
+            Text(String(format: "%d:%02d", left / 60, left % 60))
+                .font(.system(size: size, weight: weight, design: .rounded).monospacedDigit())
+        }
     }
 }
 
@@ -194,13 +195,9 @@ struct TimerPage: View {
 
             HStack(spacing: 18) {
                 adjust("minus", -1)
-                TimelineView(.periodic(from: .now, by: timer.endsAt == nil ? 3600 : 0.5)) { ctx in
-                    let left = Int(timer.remaining(at: ctx.date).rounded(.up))
-                    Text(String(format: "%d:%02d", left / 60, left % 60))
-                        .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .frame(width: 110)
-                }
+                TimerDigits(size: 30, weight: .semibold)
+                    .foregroundStyle(.white)
+                    .frame(width: 110)
                 adjust("plus", 1)
             }
             .frame(height: Island.timerDigits)
@@ -214,7 +211,6 @@ struct TimerPage: View {
                     IslandControl(symbol: "forward.end.fill", size: 14) { timer.select(timer.mode.next) }.help(L.skip)
                 }
                 HStack {
-                    IslandIconButton(symbol: "chevron.left", help: L.back) { island.page = .player }
                     Spacer()
                     IslandIconButton(symbol: awake.isOn ? "cup.and.saucer.fill" : "cup.and.saucer", help: L.keepAwake,
                                      highlight: awake.isOn ? accent : nil) { awake.set(!awake.isOn) }

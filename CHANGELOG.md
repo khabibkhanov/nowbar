@@ -1,13 +1,12 @@
 # Changelog
 
-## 1.11.0
+## 2.0.0
 
+- Home: the island is no longer only about music. Everything that is active now - music, timer - is on one page together with the time, date and battery.
+- Pages: icons beside the notch switch between home, music, timer and settings, and so does a two-finger swipe to the side. The island opens on what matters now: playing music first, then a running timer, otherwise home.
+- Focus timer: focus and break with your own lengths, a ring with the minutes left beside the notch, and a sound when time is up. The cup button keeps the Mac awake.
+- Battery notices: the island shows the charge when you connect the charger and warns at 20% and 10%.
 - Lyrics under the closed island: choose "Always" for lyrics in settings and the current line stays under the notch while music plays. Long lines are split and follow the song. The line never blocks clicks and hides when the music is paused. In this mode the online lyrics service gets the title, artist and length of every song you play.
-
-## 1.10.0
-
-- Focus timer: focus and break with your own lengths, a ring with the minutes left beside the notch, and a sound when time is up. The cup button keeps the Mac awake. Off by default, turn it on under Extras in settings.
-- Battery notices: the island shows the charge when you connect the charger and warns at 20% and 10%. Off by default, under Extras in settings.
 
 ## 1.9.0
 
