@@ -231,8 +231,16 @@ final class SystemStats: ObservableObject {
     /// Dizaynni tekshirish rasmlari uchun.
     func showDemo() {
         isDemo = true
-        let cpu = (0..<Self.historyLength).map { 0.22 + 0.1 * sin(Double($0) / 2.3) + 0.06 * sin(Double($0) * 1.7) }
-        let network = (0..<Self.historyLength).map { 1_400_000 * (1 + sin(Double($0) / 3.1) * 0.7 + sin(Double($0) * 1.9) * 0.2) }
+        // Bitta uzun ifodani eski kompilyator (CI) vaqtida tekshirib ulgurmaydi.
+        func wave(_ index: Int, _ step: Double, _ size: Double) -> Double { sin(Double(index) * step) * size }
+        let cpu: [Double] = (0..<Self.historyLength).map { index in
+            let slow = wave(index, 1 / 2.3, 0.1), fast = wave(index, 1.7, 0.06)
+            return 0.22 + slow + fast
+        }
+        let network: [Double] = (0..<Self.historyLength).map { index in
+            let slow = wave(index, 1 / 3.1, 0.7), fast = wave(index, 1.9, 0.2)
+            return 1_400_000 * (1 + slow + fast)
+        }
         reading = Reading(cpu: 0.23, received: 2_400_000, sent: 186_000,
                           memory: Memory(used: 10_950_000_000, pressure: 1),
                           disk: Disk(free: 193_700_000_000, total: 494_400_000_000),
