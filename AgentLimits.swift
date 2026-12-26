@@ -9,23 +9,35 @@ struct AgentLimit: Codable, Equatable {
     var updated: Date
 }
 
-/// AI asboblarning limitlari. Tokenlar o'qilmaydi va tarmoqqa chiqilmaydi: Claude Code ularni status line buyrug'iga beradi,
-/// Codex o'z seans fayliga yozadi. Gemini CLI, OpenCode va Cursor hook'larida limit yo'q.
+/// AI asboblarning limitlari. NowBar tokenlarni o'qimaydi: Claude Code'dan uning o'z `/usage` buyrug'i so'raladi (model
+/// ishlatilmaydi, limit sarflanmaydi), Codex esa o'z seans fayliga yozadi. Gemini CLI, OpenCode va Cursor'da bunday yo'l yo'q.
 final class AgentLimits: ObservableObject {
+    /// Nega son yo'q.
+    enum Problem { case reading, notFound, noPlan, failed, unused }
+
+    static let tools = [AgentTool.claude, .codex]
     static let warning: Double = 90
+    /// Claude Code'ni har so'rash bir necha soniya ishlaydi: fonda bundan tez-tez so'ralmaydi.
+    private static let eventAge: TimeInterval = 5 * 60
+    static let pageAge: TimeInterval = 60
     private static let key = "agents.limits"
 
     /// Kalit - asbob id'si, oynalar qisqasidan uzuniga.
     @Published private(set) var all: [String: [AgentLimit]] = [:]
+    @Published private(set) var problems: [String: Problem] = [:]
     var post: (Notice) -> Void = { _ in }
 
+    private let home: URL
     private let codexFolder: URL
     private let defaults: UserDefaults
     private let queue = DispatchQueue(label: "nowbar.agents.limits", qos: .utility)
     private var expiry: Timer?
     private var readsCodex = false
+    private var readsClaude = false
+    private var askedClaude = Date.distantPast
 
     init(home: URL, defaults: UserDefaults = .standard) {
+        self.home = home
         codexFolder = home.appendingPathComponent(".codex/sessions")
         self.defaults = defaults
         if let data = defaults.data(forKey: Self.key), let saved = try? JSONDecoder().decode([String: [AgentLimit]].self, from: data) {
@@ -36,23 +48,92 @@ final class AgentLimits: ObservableObject {
 
     // MARK: Manbalar
 
-    /// Claude Code status line'ga beradigan JSON. Limit faqat obunada va birinchi javobdan keyin bo'ladi.
-    func takeClaude(_ body: [String: Any], now: Date = Date()) {
-        guard let limits = body["rate_limits"] as? [String: Any] else { return }
-        store([("five_hour", 5 * 60), ("seven_day", 7 * 24 * 60)].compactMap { name, minutes in
-            Self.limit(limits[name], used: "used_percentage", minutes: minutes, updated: now)
-        }, of: .claude, now: now)
+    func read(_ tool: AgentTool, maxAge: TimeInterval = eventAge) {
+        switch tool.id {
+        case AgentTool.claude.id: readClaude(maxAge: maxAge)
+        case AgentTool.codex.id: readCodex()
+        default: break
+        }
+    }
+
+    /// Terminal va Claude ilovasidagi ishlatish bitta hisobda: javob ikkalasini ham qamraydi.
+    private func readClaude(maxAge: TimeInterval) {
+        guard !readsClaude, Date().timeIntervalSince(askedClaude) > maxAge else { return }
+        readsClaude = true
+        askedClaude = Date()
+        if all[AgentTool.claude.id] == nil { problems[AgentTool.claude.id] = .reading }
+        queue.async { [weak self, home] in
+            let answer = Self.askClaude(home: home)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.readsClaude = false
+                switch answer {
+                case .success(let limits):
+                    self.store(limits, of: .claude)
+                    self.problems[AgentTool.claude.id] = .unused
+                case .failure(let error): self.problems[AgentTool.claude.id] = error.problem
+                }
+            }
+        }
+    }
+
+    struct Failure: Error { let problem: Problem }
+
+    /// Foydalanuvchining sozlamalari, hook'lari va MCP serverlari yuklanmaydi, seans tarixga yozilmaydi.
+    static func askClaude(home: URL) -> Result<[AgentLimit], Failure> {
+        let places = [home.appendingPathComponent(".local/bin/claude").path, "/opt/homebrew/bin/claude", "/usr/local/bin/claude"]
+        guard let path = places.first(where: FileManager.default.isExecutableFile) else { return .failure(Failure(problem: .notFound)) }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = ["-p", "/usage", "--output-format", "stream-json", "--verbose", "--setting-sources", "",
+                             "--no-session-persistence", "--strict-mcp-config", "--tools", ""]
+        process.environment = ["HOME": home.path, "USER": NSUserName(), "TMPDIR": NSTemporaryDirectory(),
+                               "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"]
+        // Loyiha papkasi emas: Claude Code u yerdagi hech narsani o'qimasin.
+        process.currentDirectoryURL = FileManager.default.temporaryDirectory
+        let output = Pipe()
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return .failure(Failure(problem: .failed)) }
+        let stop = DispatchWorkItem { process.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 30, execute: stop)
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        stop.cancel()
+        return claudeLimits(data, now: Date())
+    }
+
+    /// `usage_report` - Agent SDK'da hujjatlashtirilgan, lekin shakli o'zgarishi mumkin: topilmasa son ko'rsatilmaydi.
+    static func claudeLimits(_ output: Data, now: Date) -> Result<[AgentLimit], Failure> {
+        for line in output.split(separator: 10) {
+            guard let message = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  let report = message["usage_report"] as? [String: Any] else { continue }
+            guard let rows = (report["rate_limits"] as? [String: Any])?["limits"] as? [[String: Any]]
+            else { return .failure(Failure(problem: .noPlan)) }
+            let windows = [("session", 5 * 60), ("weekly_all", 7 * 24 * 60)]
+            let found = windows.compactMap { kind, minutes -> AgentLimit? in
+                guard let row = rows.first(where: { $0["kind"] as? String == kind }),
+                      let percent = (row["percent"] as? NSNumber)?.doubleValue,
+                      // Oyna hali boshlanmagan bo'lsa vaqti yo'q: ko'rsatadigan narsa ham yo'q.
+                      let resets = (row["resets_at"] as? String).flatMap(date) else { return nil }
+                return AgentLimit(minutes: minutes, used: min(max(percent, 0), 100), resets: resets, updated: now)
+            }
+            return found.isEmpty ? .failure(Failure(problem: .unused)) : .success(found)
+        }
+        return .failure(Failure(problem: .failed))
     }
 
     /// Codex limitni javobdan keyin yozadi: hodisadan biroz keyin o'qiymiz, ketma-ket hodisalar bitta o'qishga yig'iladi.
-    func readCodex(after delay: TimeInterval = 1.5) {
+    private func readCodex() {
         guard !readsCodex else { return }
         readsCodex = true
-        queue.asyncAfter(deadline: .now() + delay) { [weak self, codexFolder] in
+        queue.asyncAfter(deadline: .now() + 1.5) { [weak self, codexFolder] in
             let found = Self.codexLimits(in: codexFolder)
             DispatchQueue.main.async {
                 self?.readsCodex = false
                 self?.store(found, of: .codex)
+                self?.problems[AgentTool.codex.id] = .unused
             }
         }
     }
@@ -78,11 +159,12 @@ final class AgentLimits: ObservableObject {
         return []
     }
 
-    private static let isoDate: ISO8601DateFormatter = {
+    private static func date(_ text: String) -> Date? {
         let format = ISO8601DateFormatter()
-        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return format
-    }()
+        if let date = format.date(from: text) { return date }
+        format.formatOptions.insert(.withFractionalSeconds)
+        return format.date(from: text)
+    }
 
     private static func codexLimits(line: Data) -> [AgentLimit] {
         guard let root = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
@@ -90,7 +172,7 @@ final class AgentLimits: ObservableObject {
               let limits = payload["rate_limits"] as? [String: Any],
               // Ayrim modellarning alohida limiti ham shu yerga yoziladi: umumiysi "codex".
               (limits["limit_id"] as? String ?? "codex") == "codex",
-              let written = (root["timestamp"] as? String).flatMap(isoDate.date)
+              let written = (root["timestamp"] as? String).flatMap(date)
         else { return [] }
         return ["primary", "secondary"].compactMap { name in
             let minutes = ((limits[name] as? [String: Any])?["window_minutes"] as? NSNumber)?.intValue ?? 0
@@ -110,9 +192,8 @@ final class AgentLimits: ObservableObject {
         var list = all[tool.id] ?? []
         for limit in found where limit.resets > now {
             let old = list.first { $0.minutes == limit.minutes }
-            // Bir oyna ichida foiz kamaymaydi: kami eski ma'lumotli boshqa seansdan kelgan.
             let isSame = old.map { abs($0.resets.timeIntervalSince(limit.resets)) < 60 } ?? false
-            if let old, isSame, old.used > limit.used || old.updated > limit.updated { continue }
+            if let old, old.updated > limit.updated { continue }
             list.removeAll { $0.minutes == limit.minutes }
             list.append(limit)
             if limit.used >= Self.warning, !isSame || (old?.used ?? 0) < Self.warning {
@@ -152,6 +233,7 @@ struct AgentLimitCard: View {
     static let height: CGFloat = 56
     let tool: AgentTool
     let limits: [AgentLimit]
+    var problem: AgentLimits.Problem?
     var accent: Color
 
     var body: some View {
@@ -161,10 +243,17 @@ struct AgentLimitCard: View {
                 Text(L.agentLimitTitle(tool.name)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white)
                 Spacer(minLength: 0)
                 // Son asbob oxirgi marta ishlagan paytdagi holat.
-                Text(L.agentLimitUpdated(limits.map(\.updated).max() ?? Date()))
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+                if let updated = limits.map(\.updated).max() {
+                    Text(L.agentLimitUpdated(updated)).font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+                }
             }
-            HStack(spacing: 16) { ForEach(limits, id: \.minutes) { window($0) } }
+            if limits.isEmpty {
+                Text(L.agentLimitMissing(tool, problem ?? .unused))
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 16) { ForEach(limits, id: \.minutes) { window($0) } }
+            }
         }
         .lineLimit(1)
         .padding(.horizontal, 10)
@@ -195,6 +284,19 @@ struct AgentLimitCard: View {
 extension L {
     static func agentLimitTitle(_ name: String) -> String {
         t("\(name) · ishlatilgan limit", "\(name) · израсходовано", "\(name) · limit used")
+    }
+    static func agentLimitMissing(_ tool: AgentTool, _ problem: AgentLimits.Problem) -> String {
+        switch problem {
+        case .reading: return t("So'ralyapti...", "Запрашиваем...", "Checking...")
+        case .notFound: return t("Limit uchun terminaldagi Claude Code kerak, u topilmadi", "Нужен Claude Code для терминала, он не найден",
+                                 "Needs Claude Code for the terminal, which wasn't found")
+        case .noPlan: return t("Limit faqat Claude obunasida bo'ladi", "Лимиты есть только в подписке Claude", "Limits exist only on a Claude plan")
+        case .failed: return t("Claude Code javob bermadi. Terminalda claude'ga kirganingizni tekshiring",
+                               "Claude Code не ответил. Проверьте вход в claude в терминале",
+                               "Claude Code didn't answer. Check that you're signed in to claude in the terminal")
+        case .unused: return t("\(tool.name)'ni ishlatganingizda chiqadi", "Появится, когда вы воспользуетесь \(tool.name)",
+                               "Appears once you use \(tool.name)")
+        }
     }
     static func agentLimitWindow(_ minutes: Int) -> String {
         if minutes < 24 * 60 {
