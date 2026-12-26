@@ -1,8 +1,12 @@
-# Faqat saytni chiqaradi (nowbar.renth.uz). Qo'lda ishga tushiriladi: Actions -> Deploy site -> Run workflow.
+# main'da sayt o'zgarsa, uni o'zi chiqaradi (nowbar.renth.uz). Qo'lda ham bo'ladi: Actions -> Deploy site -> Run workflow.
 # Ilova relizi avvalgidek release.sh orqali. Kerakli secret: CLOUDFLARE_API_TOKEN.
 name: Deploy site
 
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+    paths: [site/**, worker/**, wrangler.jsonc, .github/workflows/deploy-site.yml]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,7 +17,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       SITE: https://nowbar.renth.uz
     steps:
@@ -21,6 +25,12 @@ jobs:
 
       - name: Feed matches VERSION
         run: grep -qF "<sparkle:shortVersionString>$(cat VERSION)<" site/appcast.xml
+
+      # release.sh avval push qiladi, zip'ni keyin yuklaydi: appcast hali yo'q zip'ga ishora qilib chiqmasin.
+      - name: Wait for the release zip
+        run: |
+          url=$(grep -o '<enclosure url="[^"]*"' site/appcast.xml | cut -d'"' -f2)
+          curl -fsSIL --retry 20 --retry-delay 30 --retry-all-errors -o /dev/null "$url"
 
       - name: Live site before
         run: |
