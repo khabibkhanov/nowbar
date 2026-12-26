@@ -2,7 +2,7 @@
 
 <h1 align="center">NowBar</h1>
 
-<p align="center">A free, open-source Dynamic Island for the MacBook notch that shows what's playing - Spotify, Apple Music, Yandex Music, YouTube in the browser and more. A lightweight NotchNook / Boring Notch alternative focused on music.</p>
+<p align="center">A free, open-source Dynamic Island for the MacBook notch that shows what's playing - Spotify, Apple Music, Yandex Music, YouTube in the browser and more. A lightweight NotchNook / Boring Notch alternative that starts with music.</p>
 
 <p align="center">
   <a href="https://nowbar.renth.uz"><b>Download</b></a> ·
@@ -44,16 +44,16 @@ Open **System Settings → Privacy & Security** and click **Open Anyway** at the
 
 ## How it compares
 
-There are many notch apps. NowBar does one thing - now playing - and tries to do it lightly.
+There are many notch apps. NowBar is a Dynamic Island for the notch that starts with music and tries to stay light. More is coming.
 
 | | NowBar | [The Boring Notch](https://github.com/TheBoredTeam/boring.notch) | NotchNook | Alcove |
 |---|---|---|---|---|
 | Price | Free | Free | Paid | Paid |
 | Open source | Yes (MIT) | Yes | No | No |
-| Scope | Now playing only | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
+| Scope | Now playing today | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
 
 If you want a file shelf, calendar or HUD replacements, the others are a better fit.
-If you just want to see and control your music around the notch, with no setup, NowBar is for you.
+If you want to see and control your music around the notch, with no setup, NowBar is for you.
 It runs on macOS 14+ on both Apple Silicon and Intel, idles at about 0.2% CPU, and installs without Terminal.
 
 ## Build from source
