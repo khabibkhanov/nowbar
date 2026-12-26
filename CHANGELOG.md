@@ -2,11 +2,24 @@
 
 ## 2.0.0
 
-- Home: the island is no longer only about music. Everything that is active now - music, timer - is on one page together with the time, date and battery.
-- Pages: icons beside the notch switch between home, music, timer and settings, and so does a two-finger swipe to the side. The island opens on what matters now: playing music first, then a running timer, otherwise home.
-- Focus timer: focus and break with your own lengths, a ring with the minutes left beside the notch, and a sound when time is up. The cup button keeps the Mac awake.
-- Battery notices: the island shows the charge when you connect the charger and warns at 20% and 10%.
-- Lyrics under the closed island: choose "Always" for lyrics in settings and the current line stays under the notch while music plays. Long lines are split and follow the song. The line never blocks clicks and hides when the music is paused. In this mode the online lyrics service gets the title, artist and length of every song you play.
+NowBar is now a full Dynamic Island for the notch: music is one part of it. Music, the timer, battery and headphone notices are on by default; turn the rest on in settings.
+
+- Home: the time, a greeting, the date, battery and everything that is active now on one page.
+- Pages: icons beside the notch or a two-finger swipe to the side switch between them. The island opens on what matters now: something waiting for you first, then a running timer or the music. The open island is wider.
+- Settings window: all options in one place. Open it from the island's settings page or by opening NowBar again. Drag pages into the order you like.
+- AI agents: see when Claude Code, Codex, Gemini CLI, OpenCode or Cursor is working, waiting or done, and answer Claude Code, Codex and OpenCode permission requests from the notch.
+- Lock screen player: artwork, progress, controls and, if lyrics are on, the current line while the Mac is locked.
+- Lyrics under the closed island: choose "Always" for lyrics in settings. In this mode the online lyrics service gets the title, artist and length of every song you play.
+- Focus timer: focus and break with your own lengths, and a sound when time is up. The cup button keeps the Mac awake.
+- File shelf: drag files to the notch, then drag them out anywhere or send them with AirDrop.
+- Calendar: today's and tomorrow's events, a countdown before the next one and a Join button for Zoom, Meet and Teams.
+- Notes and to-dos: type a line, press Enter, tick it off. Stored only on your Mac.
+- Clipboard history: the last 50 texts, links, images and files, one click to copy again. Kept in memory only; entries marked as passwords are skipped.
+- Weather for a city you choose, without location access.
+- System page: CPU, memory, free disk space and network speed, measured only while the page is open.
+- Menu bar pins: keep the song, the timer or CPU load in the menu bar, always or only when active.
+- Battery notices when you connect the charger and at 20% and 10%; name and battery of AirPods and other Bluetooth headphones when they connect.
+- Macs without a notch get a compact pill, and with several displays you choose where the island lives or let it follow the cursor.
 
 ## 1.9.0
 

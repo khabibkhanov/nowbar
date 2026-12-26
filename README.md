@@ -25,11 +25,17 @@
 - Works with any app that reports "Now Playing" to macOS.
 - Synced lyrics under the player, and a line under the closed notch if you like, from [LRCLIB](https://lrclib.net). Off by default.
 - A home page with the time, battery and everything that is active now. Switch pages with the icons beside the notch or a two-finger swipe.
-- Focus timer, keep-awake switch and battery notices.
+- Focus timer, keep-awake switch, battery and headphone notices.
+- AI agents (optional): see when Claude Code, Codex, Gemini CLI, OpenCode or Cursor is working, waiting or done, and answer Claude Code, Codex and OpenCode permission requests from the notch. Turning a tool on adds a NowBar hook to its settings; turning it off removes it.
+- Lock screen player (optional): control music without unlocking. Uses private macOS APIs and hides itself where they are unavailable.
+- File shelf with AirDrop, calendar with one-click join, notes and to-dos, clipboard history, weather, system stats: each one optional, off by default.
+- Menu bar pins for the song, timer or CPU load.
+- Works on Macs without a notch and with several displays.
+- All settings in their own window; drag pages into your order.
 - Accent color follows the album art, or the player's own color (Spotify green, YouTube red, ...).
 - Starts at login, appears only while something is playing, a timer is running or there is a battery notice.
 - Updates itself in the background (Sparkle, EdDSA-signed).
-- Sends nothing on its own. The only network traffic is the update check, feedback you choose to send, and lyrics if you turn them on: LRCLIB then gets the title, artist and length of a song while its lyrics are open, or of every song if you keep the line under the notch.
+- Sends nothing on its own. The only network traffic is the update check, feedback you choose to send, weather if you turn it on ([Open-Meteo](https://open-meteo.com/), CC BY 4.0, gets the city you type; city search uses GeoNames), and lyrics if you turn them on: LRCLIB then gets the title, artist and length of a song while its lyrics are shown, or of every song if you keep the line under the notch.
 
 Requires macOS 14 or later, Apple Silicon or Intel.
 
@@ -53,11 +59,10 @@ There are many notch apps. NowBar is a Dynamic Island for the notch that starts 
 |---|---|---|---|---|
 | Price | Free | Free | Paid | Paid |
 | Open source | Yes (MIT) | Yes | No | No |
-| Scope | Music, timer, battery notices | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
+| Scope | Music, timer, AI agents, shelf, calendar, notes and more | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
 
-If you want a file shelf, calendar or HUD replacements, the others are a better fit.
-If you just want to see and control your music around the notch, with no setup, NowBar is for you.
-It runs on macOS 14+ on both Apple Silicon and Intel, idles at about 0.2% CPU, and installs without Terminal.
+If you want replacements for the volume and brightness HUDs, the others are a better fit.
+It runs on macOS 14+ on both Apple Silicon and Intel and installs without Terminal.
 
 ## Build from source
 
@@ -75,7 +80,11 @@ Only the Xcode command line tools are needed (`swiftc`, `lipo`, `codesign`).
 | `Home.swift` | Home page and the page icons beside the notch |
 | `FocusTimer.swift`, `Battery.swift` | Timer, keep awake, battery notices |
 | `Lyrics.swift` | LRCLIB lookup, LRC parser and the lyrics view |
-| `Settings.swift`, `Welcome.swift`, `Feedback.swift` | Settings page, first-run window, feedback form |
+| `Agents.swift` | AI agent status and permission requests: one adapter per tool, hooks, local socket |
+| `Lock.swift`, `Pins.swift`, `Displays.swift` | Lock screen player, menu bar items, displays and the no-notch look |
+| `CalendarEvents.swift`, `Clipboard.swift`, `Headphones.swift`, `Notes.swift`, `Shelf.swift`, `Stats.swift`, `Weather.swift` | One optional feature each |
+| `SettingsWindow.swift`, `Settings.swift` | Settings window, quick settings in the island |
+| `Welcome.swift`, `Feedback.swift` | First-run window, feedback form |
 | `Assets.swift`, `scripts/render-assets.sh` | Renders the app icon and website images |
 | `site/` | Website, `appcast.xml` |
 | `worker/` | Cloudflare Worker for `/api/feedback` |
