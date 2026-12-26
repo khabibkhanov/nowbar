@@ -102,9 +102,7 @@ enum L {
     }
     static var autoUpdate: String { t("Avtomatik yangilansin", "Скачивать обновления", "Download updates") }
     static var language: String { t("Til", "Язык", "Language") }
-    static var automatic: String { t("Avto", "Авто", "Auto") }
     static var feedback: String { t("Fikr bildirish", "Отзыв", "Feedback") }
-    static var update: String { t("Yangilash", "Обновить", "Update") }
     static var guide: String { t("Qo'llanma", "Инструкция", "Guide") }
     static var quit: String { t("Chiqish", "Выйти", "Quit") }
 
@@ -128,12 +126,12 @@ enum L {
           "Move the cursor to the camera and the player opens.")
     }
     static var stepSettings: String {
-        t("Sozlamalar island ichida", "Настройки внутри острова", "Settings live in the island")
+        t("Sozlamalar ⚙ tugmasida", "Настройки за кнопкой ⚙", "Settings are behind ⚙")
     }
     static var stepSettingsText: String {
-        t("Ochilgan island'dagi ⚙ tugmasi. Musiqa yo'q paytda ham notch'ga olib borsangiz ochiladi.",
-          "Кнопка ⚙ в открытом острове. Он открывается по наведению, даже когда музыка не играет.",
-          "The ⚙ button in the open island. It opens on hover even when nothing is playing.")
+        t("U ochilgan island'da, musiqa yo'q paytda ham. Barcha sozlamalar oynasi NowBar'ni qayta ochsangiz ham chiqadi.",
+          "Она в открытом острове, даже когда музыка не играет. Окно со всеми настройками появится и при повторном запуске NowBar.",
+          "It's in the open island, even when nothing is playing. Opening NowBar again also shows the window with all settings.")
     }
     static var start: String { t("Boshlash", "Начать", "Get started") }
 

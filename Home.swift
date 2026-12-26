@@ -7,6 +7,7 @@ extension Island.Page {
         case .player: return "music.note"
         case .module(let id): return Modules.shared[id]?.symbol ?? ""
         case .settings: return "gearshape.fill"
+        case .more: return "ellipsis"
         case .notice: return ""
         }
     }
@@ -17,8 +18,73 @@ extension Island.Page {
         case .player: return L.music
         case .module(let id): return Modules.shared[id]?.title ?? ""
         case .settings: return L.settings
+        case .more: return L.more
         case .notice: return ""
         }
+    }
+}
+
+extension Modules {
+    /// Musiqa sahifasining tartibdagi nomi: u modul emas, lekin joyini almashtirsa bo'ladi.
+    static let player = "player"
+    private static let orderKey = "pageOrder"
+
+    /// Saqlangan tartib. Yangi modul oxiriga emas, o'zining odatiy joyiga tushadi: ro'yxatdagi oldingi qo'shnisidan keyin.
+    static func order(_ all: [String], saved: [String]) -> [String] {
+        var result = saved.filter(all.contains)
+        for (index, id) in all.enumerated() where !result.contains(id) {
+            let previous = index > 0 ? result.firstIndex(of: all[index - 1]) : nil
+            result.insert(id, at: previous.map { $0 + 1 } ?? 0)
+        }
+        return result
+    }
+
+    /// Ko'rinadigan qatorlarning yangi tartibi. Ko'rinmaydiganlari (bu Mac'da ishlamaydigan modul) joyida qoladi.
+    static func reorder(_ all: [String], visible: [String]) -> [String] {
+        var next = visible.makeIterator()
+        return all.map { visible.contains($0) ? next.next() ?? $0 : $0 }
+    }
+
+    var pageOrder: [String] {
+        get {
+            Self.order([Self.player] + all.map(\.id), saved: UserDefaults.standard.stringArray(forKey: Self.orderKey) ?? [])
+        }
+        set {
+            objectWillChange.send()
+            UserDefaults.standard.set(newValue, forKey: Self.orderKey)
+        }
+    }
+
+    /// Bosh sahifa va sozlamalar orasidagi sahifalar.
+    var orderedPages: [Island.Page] {
+        let on = Set(pages.map(\.id))
+        return pageOrder.compactMap { $0 == Self.player ? .player : on.contains($0) ? .module($0) : nil }
+    }
+}
+
+extension Island {
+    /// Notch yonidagi belgilar. Hammasi sig'masa, boshidagilari, "Yana" va sozlamalar qoladi: joylari doim bir xil,
+    /// surilib yurmaydi. "Yana" qolganlarini island ichida ochadi (menyu emas: kursor island'dan chiqib, u yopilib qolardi).
+    static func strip(_ pages: [Page], notch: CGFloat) -> (left: [Page], right: [Page], cell: CGFloat) {
+        // Belgi chetdagi matn bilan bir chiziqda turadi, shuning uchun katakning bo'sh cheti pad ichiga chiqadi.
+        let side = (expandedWidth - notch) / 2 - pad - stripIcon / 2
+        let perSide = max(Int((side / stripMinCell + 0.5).rounded(.down)), 2)
+        let fits = pages.count <= 2 * perSide
+        let shown = fits ? pages : Array(pages.prefix(2 * perSide - 2)) + [.more, .settings]
+        let half = (shown.count + 1) / 2
+        return (Array(shown.prefix(half)), Array(shown.dropFirst(half)), min(stripCell, side / (CGFloat(half) - 0.5)))
+    }
+    static let stripIcon: CGFloat = 12
+    private static let stripCell: CGFloat = 26
+    /// Bundan tor katakni bosish noqulay.
+    private static let stripMinCell: CGFloat = 22
+
+    var strip: (left: [Page], right: [Page], cell: CGFloat) { Self.strip(pages, notch: notch.width) }
+
+    /// "Yana" sahifasidan surish: oldinga - birinchi sig'magan sahifa, orqaga - oxirgi ko'rinib turgani.
+    func moreIndex(_ step: Int) -> Int {
+        let visible = strip.left.count + strip.right.count - 2
+        return step > 0 ? visible - 1 : visible
     }
 }
 
@@ -27,21 +93,17 @@ struct PageStrip: View {
     @ObservedObject var island: Island
     var accent: Color
     @ObservedObject private var language = Language.shared
-    private static let cell: CGFloat = 26
 
     var body: some View {
-        let pages = island.pages
-        let side = (Island.expandedWidth - island.notch.width) / 2 - Island.pad
-        let half = (pages.count + 1) / 2
         // Kattalashtirilgan ekranda notch kengroq: belgilar siqiladi, lekin uning ostiga kirib ketmaydi.
-        let cell = min(Self.cell, side / CGFloat(max(half, 1)))
+        let strip = island.strip
         HStack(spacing: 0) {
-            ForEach(pages.prefix(half), id: \.self) { button($0, cell) }
+            ForEach(strip.left, id: \.self) { button($0, strip.cell) }
             Spacer(minLength: 0)
-            ForEach(pages.dropFirst(half), id: \.self) { button($0, cell) }
+            ForEach(strip.right, id: \.self) { button($0, strip.cell) }
         }
         // Belgilar chetdagi matn va tugmalar bilan bir chiziqda tursin.
-        .padding(.horizontal, Island.pad - (cell - 12) / 2)
+        .padding(.horizontal, Island.pad - (strip.cell - Island.stripIcon) / 2)
         .frame(width: Island.expandedWidth, height: island.notch.height)
     }
 
@@ -49,7 +111,7 @@ struct PageStrip: View {
         Button { island.page = page } label: {
             Image(systemName: page.symbol)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(page == island.page ? accent : .white.opacity(0.4))
+                .foregroundStyle(isSelected(page) ? accent : .white.opacity(0.4))
                 .frame(width: cell, height: island.notch.height)
                 .contentShape(Rectangle())
         }
@@ -57,6 +119,52 @@ struct PageStrip: View {
         .help(page.title)
         .accessibilityLabel(page.title)
         .animation(.easeOut(duration: 0.2), value: island.page)
+    }
+
+    /// Ochiq sahifaning o'z belgisi sig'magan bo'lsa, "Yana" belgilanadi.
+    private func isSelected(_ page: Island.Page) -> Bool {
+        if page == island.page { return true }
+        let strip = island.strip
+        return page == .more && island.pages.contains(island.page) && !(strip.left + strip.right).contains(island.page)
+    }
+}
+
+/// Hamma sahifalar nomi bilan. Balandligi Island.moreBody formulasiga 1:1 mos.
+struct MorePage: View {
+    @ObservedObject var island: Island
+    @ObservedObject private var language = Language.shared
+
+    var body: some View {
+        let pages = island.pages
+        VStack(spacing: Island.moreGap) {
+            Color.clear.frame(height: island.notch.height + Island.topGap - Island.moreGap)
+            ForEach(Array(stride(from: 0, to: pages.count, by: Island.moreColumns)), id: \.self) { start in
+                HStack(spacing: Island.moreGap) {
+                    ForEach(0..<Island.moreColumns, id: \.self) { column in
+                        if pages.indices.contains(start + column) { tile(pages[start + column]) } else { Color.clear }
+                    }
+                }
+                .frame(height: Island.moreTile)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Island.pad)
+        .frame(width: island.expandedSize.width, height: island.expandedSize.height)
+    }
+
+    private func tile(_ page: Island.Page) -> some View {
+        Button { island.page = page } label: {
+            VStack(spacing: 4) {
+                Image(systemName: page.symbol).font(.system(size: 14, weight: .semibold)).frame(height: 17)
+                Text(page.title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: Island.coverRadius, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
     }
 }
 

@@ -1,15 +1,14 @@
 import AppKit
-import ServiceManagement
 import SwiftUI
 
-/// Island ichidagi sozlamalar sahifasi (⚙ tugmasi). Menu bar belgisi o'rnini bosadi.
+/// Island ichidagi sozlamalar sahifasi (⚙ tugmasi). Menu bar belgisi o'rnini bosadi. Bu yerda faqat tez-tez
+/// o'zgaradigan sozlamalar, qolgan hammasi alohida oynada (SettingsWindow.swift).
 /// Balandliklar Island.settingsBody formulasiga 1:1 mos.
 struct IslandSettings: View {
     @ObservedObject var player: Player
     @ObservedObject var island: Island
     @ObservedObject private var language = Language.shared
     @ObservedObject private var lyrics = Lyrics.shared
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -54,27 +53,6 @@ struct IslandSettings: View {
 
             Color.clear.frame(height: 6)
 
-            row(L.extras) {
-                HStack(spacing: 6) {
-                    ForEach(island.modules.all.filter(\.isAvailable)) { chip($0) }
-                }
-            }
-
-            Color.clear.frame(height: 6)
-
-            row(L.launchAtLogin) {
-                Toggle("", isOn: $launchAtLogin)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(player.accent)
-                    .onChange(of: launchAtLogin) { _, on in
-                        try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
-                    }
-            }
-
-            Color.clear.frame(height: 6)
-
             row(L.hideInFullScreen) {
                 Toggle("", isOn: $island.hideInFullScreen)
                     .labelsHidden()
@@ -83,32 +61,11 @@ struct IslandSettings: View {
                     .tint(player.accent)
             }
 
-            Color.clear.frame(height: 6)
-
-            row(L.autoUpdate) {
-                Toggle("", isOn: $island.autoUpdate)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(player.accent)
-            }
-
-            Color.clear.frame(height: 6)
-
-            row(L.language) {
-                let choices = Language.Choice.allCases
-                Segmented(options: choices.map { $0 == .auto ? L.automatic : $0.rawValue.uppercased() },
-                          selected: choices.firstIndex(of: language.choice) ?? 0,
-                          accent: player.accent) { language.choice = choices[$0] }
-            }
-
             Color.clear.frame(height: 10)
 
             HStack(spacing: 6) {
-                IslandPill(title: L.feedback, symbol: "bubble.left.fill") { island.showFeedback() }
-                IslandPill(title: L.update, symbol: "arrow.triangle.2.circlepath") { island.checkForUpdates() }
+                IslandPill(title: L.allSettings, symbol: "macwindow", highlight: player.accent) { island.showSettings() }
                 Spacer()
-                IslandIconButton(symbol: "questionmark", help: L.guide) { island.showGuide() }
                 IslandIconButton(symbol: "power", help: L.quit) { NSApp.terminate(nil) }
             }
             .frame(height: Island.control)
@@ -117,11 +74,6 @@ struct IslandSettings: View {
         }
         .padding(.horizontal, Island.pad)
         .frame(width: island.expandedSize.width, height: island.expandedSize.height)
-    }
-
-    /// Qo'shimcha funksiya tugmasi: har biriga alohida qator ochilmaydi, sozlamalar ixcham qoladi.
-    private func chip(_ module: IslandModule) -> some View {
-        IslandPill(title: module.title, symbol: module.symbol, highlight: module.isOn ? player.accent : nil) { module.isOn.toggle() }
     }
 
     private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {

@@ -419,7 +419,7 @@ final class Island: ObservableObject {
     /// Yopiq island ostidagi bitta matn qatori.
     static let lyricsLine: CGFloat = 20
     // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), matn izohi, 10, amallar.
-    static let settingsRows: CGFloat = 7
+    static let settingsRows: CGFloat = 3
     static let settingsNote: CGFloat = 14
     static let settingsBody = topGap + control + 10 + settingsRows * control + (settingsRows - 1) * 6 + settingsNote
         + 10 + control + bottomGap
@@ -433,9 +433,17 @@ final class Island: ObservableObject {
     }
     /// Bosh sahifaga sig'adigan qatorlar: qolganlari o'z sahifasida ko'rinadi.
     static let homeRows = 4
+    // Notch yoniga sig'magan sahifalar uchun "Yana": hamma sahifalar katakchalarda.
+    static let moreColumns = 4
+    static let moreTile: CGFloat = 46
+    static let moreGap: CGFloat = 6
+    static func moreBody(pages: Int) -> CGFloat {
+        let rows = CGFloat((pages + moreColumns - 1) / moreColumns)
+        return topGap + rows * moreTile + (rows - 1) * moreGap + bottomGap
+    }
     static let maxBody = max(expandedBody + lyricsBody, settingsBody, homeBody(rows: homeRows))
 
-    enum Page: Hashable { case home, player, module(String), settings, notice }
+    enum Page: Hashable { case home, player, module(String), settings, more, notice }
 
     /// Island ochilganda qaysi sahifa chiqadi. Javob kutayotgan narsa birinchi. Bitta narsa faol bo'lsa o'zining
     /// sahifasi, bir nechtasi bo'lsa hammasi ko'rinadigan bosh sahifa.
@@ -482,12 +490,12 @@ final class Island: ObservableObject {
     }
     /// `.notice` sahifasidagi xabar.
     @Published var notice: Notice?
-    /// Notch yonidagi sahifalar, chapdan o'ngga. Sozlamalar doim oxirida.
-    var pages: [Page] { [.home, .player] + modules.pages.map { .module($0.id) } + [.settings] }
+    /// Notch yonidagi sahifalar, chapdan o'ngga. Sozlamalar doim oxirida, oradagilar tartibini foydalanuvchi tanlaydi.
+    var pages: [Page] { [.home] + modules.orderedPages + [.settings] }
 
     /// Yon sahifaga o'tish (ikki barmoq bilan surish). Chetda to'xtaydi.
     func turnPage(_ step: Int) {
-        guard let index = pages.firstIndex(of: page), pages.indices.contains(index + step) else { return }
+        guard let index = page == .more ? moreIndex(step) : pages.firstIndex(of: page), pages.indices.contains(index + step) else { return }
         page = pages[index + step]
     }
 
@@ -498,6 +506,7 @@ final class Island: ObservableObject {
 
     var showGuide: () -> Void = {}
     var showFeedback: () -> Void = {}
+    var showSettings: () -> Void = {}
 
     var collapsedSize: CGSize {
         CGSize(width: notch.width + 2 * (Self.wing + Self.ear),
@@ -510,6 +519,7 @@ final class Island: ObservableObject {
         switch page {
         case .home: body = Self.homeBody(rows: max(activeCount, 1) + (glance == nil ? 0 : 1))
         case .settings: body = Self.settingsBody
+        case .more: body = Self.moreBody(pages: pages.count)
         case .module(let id): body = Self.topGap + (modules[id]?.pageHeight ?? 0) + Self.bottomGap
         case .notice: body = Self.idleBody
         case .player: body = hasTrack ? player : Self.idleBody
@@ -771,6 +781,8 @@ struct IslandView: View {
                             HomePage(player: player, island: island)
                         } else if island.page == .settings {
                             IslandSettings(player: player, island: island)
+                        } else if island.page == .more {
+                            MorePage(island: island)
                         } else if case .module(let id) = island.page, let module = island.modules[id] {
                             modulePage(module)
                         } else if island.page == .notice, let notice = island.notice {
@@ -1265,8 +1277,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let peekDuration: TimeInterval = 3
     /// Shuncha vaqt hech narsa qo'yilmasa island yashirinadi (qo'shiq almashish lahzasi hisobga olinmaydi).
     private static let emptyGrace: TimeInterval = 1.5
-    /// Ilova qayta ochilganda (Finder, Spotlight) sozlamalar shuncha vaqt ko'rinib turadi.
-    private static let settingsPeekDuration: TimeInterval = 8
     private static let mouseEvents: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
     /// Kursor shuncha vaqt qimirlamasa kuzatuv taymeri o'chadi.
     private static let mouseIdleDelay: TimeInterval = 0.5
@@ -1289,6 +1299,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hideWork: DispatchWorkItem?
     private let welcome = WelcomeController()
     private lazy var feedback = FeedbackController(player: player)
+    private lazy var settings = SettingsWindowController(player: player, island: island)
     private var lastTitle = ""
     private var mouseTimer: Timer?
     private var globalMouseMonitor: Any?
@@ -1339,6 +1350,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         island.showGuide = { [weak self] in self?.welcome.show() }
         island.showFeedback = { [weak self] in self?.feedback.show() }
+        island.showSettings = { [weak self] in self?.settings.show() }
+        island.modules.showSettings = { [weak self] in self?.settings.show(module: $0) }
+        AppMenu.install { [weak self] in self?.settings.show() }
 
         buildPanel()
         layoutPanel()
@@ -1381,11 +1395,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !WelcomeController.wasShown { welcome.show() }
     }
 
-    /// NowBar ishlab turganda uni qayta ochish (Applications, Spotlight): sozlamalar island'da ochiladi.
+    /// NowBar ishlab turganda uni qayta ochish (Applications, Spotlight): sozlamalar oynasi ochiladi.
     /// Menu bar belgisi yo'q, shuning uchun bu sozlamalarga ikkinchi yo'l.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard panel != nil else { return false } // hali "Ko'chirilsinmi?" oynasi ochiq
-        showTemporarily(page: .settings, for: Self.settingsPeekDuration)
+        settings.show()
         return false
     }
 
@@ -1609,8 +1623,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Panel faqat island ochiq paytda sichqoncha hodisalarini oladi: yopiq island ustidagi scroll boshqa ilovaga ketadi.
         scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
             if self?.turnPage(with: event) == true { return nil }
-            guard let self, self.island.expanded, self.island.hasTrack, self.island.page == .player,
-                  AudioOutput.shared.canSetVolume else { return event }
+            // Faqat island ustida: sozlamalar oynasidagi scroll ovozni o'zgartirmasin.
+            guard let self, event.window === self.panel, self.island.expanded, self.island.hasTrack,
+                  self.island.page == .player, AudioOutput.shared.canSetVolume else { return event }
             // Barmoqlar yuqoriga (yoki g'ildirak oldinga) - ovoz balandroq, "natural scrolling"dan qat'i nazar.
             let up = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
             let delta = event.hasPreciseScrollingDeltas ? up / 300 : up * 0.03
