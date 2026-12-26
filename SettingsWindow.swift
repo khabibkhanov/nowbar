@@ -161,6 +161,9 @@ struct SettingsWindow: View {
                 }
             }
             Section {
+                ShortcutSettings(island: island)
+            }
+            Section {
                 Picker(L.language, selection: $language.choice) {
                     ForEach(Language.Choice.allCases, id: \.self) { Text(L.name(of: $0)).tag($0) }
                 }

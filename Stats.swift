@@ -278,6 +278,11 @@ final class StatsModule: IslandModule {
     override func menuBarPinned(_ pinned: Bool) { SystemStats.shared.pin(pinned) }
 
     override var title: String { L.statsSystem }
+    override var summary: String {
+        L.t("Protsessor, xotira, disk va tarmoq",
+            "Процессор, память, диск и сеть",
+            "CPU, memory, disk and network")
+    }
     override func showDemo() { SystemStats.shared.showDemo() }
     override var pageHeight: CGFloat? { 2 * Self.tile + Self.gap }
     override func page(accent: Color) -> AnyView { AnyView(StatsPage()) }

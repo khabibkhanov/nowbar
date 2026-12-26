@@ -519,6 +519,11 @@ final class ShelfModule: IslandModule {
     init() { super.init(id: "shelf", symbol: "tray.fill", defaultOn: false) }
 
     override var title: String { L.shelf }
+    override var summary: String {
+        L.t("Faylni notch'ga tashlab qo'yish va AirDrop",
+            "Положить файлы к вырезу и отправить по AirDrop",
+            "Drop files at the notch and send with AirDrop")
+    }
 
     override func start() {
         shelf.load()

@@ -92,6 +92,11 @@ final class BatteryModule: IslandModule {
     }
 
     override var title: String { L.battery }
+    override var summary: String {
+        L.t("Zaryadlagich ulanganda va zaryad kamayganda xabar",
+            "Сообщает о зарядке и низком заряде",
+            "Tells you about charging and a low battery")
+    }
     private static let hasBattery = Battery.read() != nil
     override var isAvailable: Bool { Self.hasBattery }
     override func start() { Battery.shared.start() }

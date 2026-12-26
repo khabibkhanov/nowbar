@@ -50,6 +50,8 @@ class IslandModule: ObservableObject, Identifiable {
     }
 
     var title: String { "" }
+    /// Bir qatorli izoh: birinchi ochilish oynasida funksiya nima qilishi (ruxsat yoki tarmoq kerak bo'lsa shu ham) aytiladi.
+    var summary: String { "" }
     /// Bu Mac'da ishlaydimi (masalan, batareyasi bormi). false bo'lsa sozlamalarda ham ko'rinmaydi.
     var isAvailable: Bool { true }
 

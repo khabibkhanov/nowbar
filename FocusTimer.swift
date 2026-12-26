@@ -152,6 +152,11 @@ final class TimerModule: IslandModule {
     }
 
     override var title: String { L.timer }
+    override var summary: String {
+        L.t("Fokus va tanaffus, Mac uxlab qolmasligi uchun tugma",
+            "Фокус и перерыв, кнопка «не давать Mac уснуть»",
+            "Focus and breaks, and a keep-awake button")
+    }
 
     override func stop() {
         timer.reset()

@@ -389,6 +389,11 @@ final class LockModule: IslandModule {
     init() { super.init(id: "lock", symbol: "lock.fill", defaultOn: false) }
 
     override var title: String { L.lockScreen }
+    override var summary: String {
+        L.t("Mac qulflangan paytda ham musiqa boshqaruvi",
+            "Управление музыкой, когда Mac заблокирован",
+            "Music controls while the Mac is locked")
+    }
     override var isAvailable: Bool { LockSpace.shared != nil }
     override func start() { lock.start() }
     override func stop() { lock.stop() }

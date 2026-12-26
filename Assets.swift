@@ -102,6 +102,12 @@ enum AssetRenderer {
                        to: dir.appendingPathComponent("settings-\(section).png"))
         }
 
+        // Xush kelibsiz oynasi: welcome-<qadam>.png.
+        for step in WelcomeView.Step.allCases {
+            saveNative(WelcomeView(step: step) {}, size: CGSize(width: WelcomeView.width, height: WelcomeView.height),
+                       to: dir.appendingPathComponent("welcome-\(step).png"))
+        }
+
         // Ijtimoiy tarmoq va GitHub ulashish rasmi (og:image, social preview): 1280x640.
         let island = Island()
         island.hasTrack = true

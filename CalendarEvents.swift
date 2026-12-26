@@ -374,6 +374,11 @@ final class CalendarModule: IslandModule {
     }
 
     override var title: String { L.calendar }
+    override var summary: String {
+        L.t("Bugungi tadbirlar va qo'ng'iroqqa bir bosishda kirish. Kalendarga ruxsat so'raydi",
+            "События дня и вход в созвон в один клик. Попросит доступ к календарю",
+            "Today's events and one-click join. Asks for calendar access")
+    }
     override func start() { agenda.start() }
     override func stop() { agenda.stop(forget: !isOn) }
 

@@ -345,6 +345,11 @@ final class ClipboardModule: IslandModule {
     init() { super.init(id: "clipboard", symbol: "doc.on.clipboard", defaultOn: false) }
 
     override var title: String { L.clipboard }
+    override var summary: String {
+        L.t("Oxirgi nusxalangan matn, havola va rasmlar",
+            "Последние скопированные тексты, ссылки и картинки",
+            "Recently copied text, links and images")
+    }
     override func start() { clipboard.start() }
     override func stop() { clipboard.stop() }
     override func showDemo() { clipboard.showDemo() }

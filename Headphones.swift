@@ -112,6 +112,11 @@ final class HeadphonesModule: IslandModule {
     }
 
     override var title: String { L.headphones }
+    override var summary: String {
+        L.t("AirPods ulanganda nomi va zaryadi",
+            "Имя и заряд AirPods при подключении",
+            "Name and battery of AirPods when they connect")
+    }
 
     override func start() {
         subscription = AudioOutput.shared.$devices.sink { [weak self] in self?.update($0) }

@@ -209,6 +209,9 @@ struct AgentFiles {
         Self.quoted(script.path) + " " + tool.id + (asks ? " ask" : " note")
     }
 
+    /// Claude Code limitlarni faqat status line buyrug'iga beradi. Buyruq hech narsa chiqarmaydi.
+    func limitsCommand(_ tool: AgentTool) -> String { Self.quoted(script.path) + " " + tool.id + " limits" }
+
     func isOurs(_ command: String) -> Bool { command.hasPrefix(Self.quoted(script.path) + " ") }
 
     private static func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
@@ -496,6 +499,8 @@ final class AgentServer {
     struct Message {
         let tool: String
         let asks: Bool
+        /// Status line'dan kelgan limitlar, seans hodisasi emas.
+        let isLimits: Bool
         let pid: pid_t
         let body: [String: Any]
         let link: Link
@@ -572,7 +577,7 @@ final class AgentServer {
         }
     }
 
-    /// "nowbar1 <asbob> ask|note <pid> <hajm>\n" va JSON.
+    /// "nowbar1 <asbob> ask|note|limits <pid> <hajm>\n" va JSON.
     private func take(_ link: Link) {
         guard let end = link.buffer.firstIndex(of: 10) else {
             if link.buffer.count > 200 { link.shut() }
@@ -588,7 +593,7 @@ final class AgentServer {
         link.taken = true
         link.buffer = Data()
         // Oraliq qobiq (sh -c) hali tirik: undan yuqoridagi asbobning o'zini hozir topamiz.
-        let message = Message(tool: String(head[1]), asks: head[2] == "ask", pid: AgentProcess.tool(pid),
+        let message = Message(tool: String(head[1]), asks: head[2] == "ask", isLimits: head[2] == "limits", pid: AgentProcess.tool(pid),
                               body: json, link: link)
         DispatchQueue.main.async { self.onMessage(message) }
         if !message.asks { link.shut() }
@@ -695,6 +700,7 @@ final class AgentCenter: ObservableObject {
 
     var post: (Notice) -> Void = { _ in }
     var onHeard: (AgentTool) -> Void = { _ in }
+    var onEvent: (AgentTool) -> Void = { _ in }
     private var processes: [pid_t: DispatchSourceProcess] = [:]
     private var starts: [UUID: DispatchSourceProcess] = [:]
 
@@ -703,6 +709,7 @@ final class AgentCenter: ObservableObject {
             return message.link.finish()
         }
         onHeard(tool)
+        onEvent(tool)
         let id = tool.id + ":" + event.session
         if case .ended = event.kind {
             message.link.finish()
@@ -1115,6 +1122,8 @@ final class AgentSetup: ObservableObject {
     @Published private(set) var problems: [String: Problem] = [:]
     /// Hook'i kamida bir marta ishlagan asboblar. Codex yangi hook'ni foydalanuvchi tasdiqlamaguncha ishga tushirmaydi.
     @Published private(set) var heard: Set<String>
+    /// Claude Code'da foydalanuvchining o'z status line'i bor: unga tegilmaydi va limitlar ko'rinmaydi.
+    @Published private(set) var hasOwnStatusLine = false
     private let defaults: UserDefaults
     private static let heardKey = "agents.heard"
 
@@ -1130,6 +1139,15 @@ final class AgentSetup: ObservableObject {
         let active = Set(found.filter(isInstalled).map(\.id))
         if found.map(\.id) != detected.map(\.id) { detected = found }
         if active != on { on = active }
+        let own = statusLine().map { !files.isOurs($0) } ?? false
+        if own != hasOwnStatusLine { hasOwnStatusLine = own }
+    }
+
+    private func statusLine() -> String? {
+        guard case .nested(let path, _, _) = AgentTool.claude.config, let data = try? Data(contentsOf: file(path)),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let line = root["statusLine"] as? [String: Any] else { return nil }
+        return line["command"] as? String ?? ""
     }
 
     func set(_ tool: AgentTool, on enable: Bool) {
@@ -1233,6 +1251,11 @@ final class AgentSetup: ObservableObject {
         guard var text = try? JSONText(source) else { throw Problem.unreadable }
         do {
             while let place = ours(in: text) { try text.remove(place.index, from: place.node) }
+            // Foydalanuvchining o'z status line'i bo'lsa tegilmaydi: unda limit ko'rinmaydi.
+            if on, tool.id == AgentTool.claude.id, text.member("statusLine", of: text.root) == nil {
+                try text.append(.object([("type", .string("command")), ("command", .string(files.limitsCommand(tool)))]),
+                                key: "statusLine", to: text.root)
+            }
             if on {
                 if isFlat, text.member("version", of: text.root) == nil {
                     try text.append(.number(1), key: "version", to: text.root)
@@ -1266,6 +1289,9 @@ final class AgentSetup: ObservableObject {
 
     /// Olib tashlanadigan joy. Bizdan keyin bo'sh qoladigan guruh, hodisa va "hooks" ham ketadi.
     private func ours(in text: JSONText) -> (node: JSONText.Node, index: Int)? {
+        if let line = text.member("statusLine", of: text.root), isOurs(line, text) {
+            return (text.root, text.children(text.root).firstIndex { $0.range == line.range } ?? 0)
+        }
         guard let hooks = text.member("hooks", of: text.root) else { return nil }
         let root = (text.root, text.children(text.root).firstIndex { $0.range == hooks.range } ?? 0)
         for (e, event) in text.children(hooks).enumerated() {
@@ -1294,6 +1320,7 @@ final class AgentSetup: ObservableObject {
     private func others(_ data: Data, _ isFlat: Bool) throws -> NSDictionary {
         var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         func isOurs(_ hook: Any) -> Bool { ((hook as? [String: Any])?["command"] as? String).map(files.isOurs) ?? false }
+        if let line = root["statusLine"], isOurs(line) { root["statusLine"] = nil }
         if var hooks = root["hooks"] as? [String: Any] {
             for (event, value) in hooks {
                 guard let list = value as? [Any] else { continue }
@@ -1348,6 +1375,7 @@ final class AgentsModule: IslandModule {
     private let setup: AgentSetup
     private let server: AgentServer
     private let screen = AgentsScreen()
+    private let limits: AgentLimits
     private var subscriptions = Set<AnyCancellable>()
 
     // Sarlavha, gap, so'rov matni, gap, tugmalar.
@@ -1357,10 +1385,12 @@ final class AgentsModule: IslandModule {
     /// Ro'yxatda bir vaqtda ko'rinadigan seanslar, qolgani suriladi.
     static let rows = 3
     static let rowGap: CGFloat = 6
-    static func listHeight(_ count: Int) -> CGFloat {
-        let shown = CGFloat(min(max(count, 1), rows))
-        return Island.control + gap + shown * Island.homeRow + (shown - 1) * rowGap
+    static func listHeight(_ count: Int, limits: Int) -> CGFloat {
+        let shown = CGFloat(min(count, rows)), cards = CGFloat(limits)
+        return Island.control + gap + shown * Island.homeRow + cards * AgentLimitCard.height + max(shown + cards - 1, 0) * rowGap
     }
+    /// O'chirilgan asbobning limiti ko'rsatilmaydi: u endi yangilanmaydi.
+    private var shownLimits: [AgentTool] { AgentTool.all.filter { setup.on.contains($0.id) && limits.all[$0.id] != nil } }
     // Asboblar: sarlavha, izoh, gap, qatorlar.
     static let toolGap: CGFloat = 2
     static func toolsHeight(_ count: Int) -> CGFloat { Island.control + Island.settingsNote + gap + toolRows(count) }
@@ -1371,23 +1401,37 @@ final class AgentsModule: IslandModule {
     init(files: AgentFiles = .real) {
         setup = AgentSetup(files: files)
         server = AgentServer(path: files.socket.path)
+        limits = AgentLimits(home: files.home)
         // Boshqa ilovalarning sozlamasiga hook qo'shadi: faqat foydalanuvchi o'zi yoqadi.
         super.init(id: "agents", symbol: "terminal.fill", defaultOn: false)
-        for change in [center.objectWillChange, setup.objectWillChange, screen.objectWillChange] {
+        for change in [center.objectWillChange, setup.objectWillChange, screen.objectWillChange, limits.objectWillChange] {
             change.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
         }
         center.post = { [weak self] in self?.post($0) }
         center.onHeard = { [weak self] in self?.setup.mark($0, heard: true) }
-        server.onMessage = { [weak self] in self?.center.receive($0) }
+        center.onEvent = { [weak self] in if $0.id == AgentTool.codex.id { self?.limits.readCodex() } }
+        // Ruxsat so'rovi ko'rinib turgan bo'lsa uni yopib qo'ymasin.
+        limits.post = { [weak self] in if self?.center.requests.isEmpty == true { self?.post($0) } }
+        server.onMessage = { [weak self] message in
+            guard let self else { return }
+            guard message.isLimits else { return self.center.receive(message) }
+            if message.tool == AgentTool.claude.id { self.limits.takeClaude(message.body) }
+        }
     }
 
     override var title: String { L.agents }
+    override var summary: String {
+        L.t("Claude Code, Codex va boshqalar: holati, ruxsat so'rovi, limiti",
+            "Claude Code, Codex и другие: статус, разрешения, лимиты",
+            "Claude Code, Codex and others: status, permissions, limits")
+    }
 
     override func start() {
         setup.refresh()
         guard (try? setup.files.prepare()) != nil, server.start() else {
             return NSLog("NowBar: agents socket could not be opened")
         }
+        if setup.on.contains(AgentTool.codex.id) { limits.readCodex(after: 0) }
     }
 
     /// Hook'lar joyida qoladi: socket yo'q paytda ular jim o'tadi. Ularni foydalanuvchi asbob tugmasi bilan olib tashlaydi.
@@ -1413,18 +1457,19 @@ final class AgentsModule: IslandModule {
     override func showDemo() {
         center.showDemo(waiting: true)
         setup.showDemo()
+        limits.showDemo()
     }
 
     override var pageHeight: CGFloat? {
-        switch screen.shown(center) {
+        switch screen.shown(center, limits: shownLimits.count) {
         case .request: return Self.requestHeight
-        case .sessions: return Self.listHeight(center.sessions.count)
+        case .sessions: return Self.listHeight(center.sessions.count, limits: shownLimits.count)
         case .tools: return Self.toolsHeight(setup.detected.count)
         }
     }
 
     override func page(accent: Color) -> AnyView {
-        AnyView(AgentsPage(center: center, setup: setup, screen: screen, accent: accent))
+        AnyView(AgentsPage(center: center, setup: setup, screen: screen, limits: limits, limited: shownLimits, accent: accent))
     }
 
     override var settings: AnyView? { AnyView(AgentToolList(setup: setup, accent: nil)) }
@@ -1435,9 +1480,9 @@ final class AgentsScreen: ObservableObject {
     enum Shown { case request, sessions, tools }
     @Published var choosesTools = false
 
-    func shown(_ center: AgentCenter) -> Shown {
+    func shown(_ center: AgentCenter, limits: Int) -> Shown {
         if !center.requests.isEmpty { return .request }
-        return center.sessions.isEmpty || choosesTools ? .tools : .sessions
+        return (center.sessions.isEmpty && limits == 0) || choosesTools ? .tools : .sessions
     }
 }
 
@@ -1481,11 +1526,13 @@ struct AgentsPage: View {
     @ObservedObject var center: AgentCenter
     @ObservedObject var setup: AgentSetup
     @ObservedObject var screen: AgentsScreen
+    @ObservedObject var limits: AgentLimits
+    let limited: [AgentTool]
     var accent: Color
     @ObservedObject private var language = Language.shared
 
     var body: some View {
-        switch screen.shown(center) {
+        switch screen.shown(center, limits: limited.count) {
         case .request: if let request = center.requests.first { AgentRequestView(center: center, request: request, accent: accent) }
         case .sessions: list
         case .tools: tools
@@ -1512,6 +1559,10 @@ struct AgentsPage: View {
             } else {
                 rows
             }
+            VStack(spacing: AgentsModule.rowGap) {
+                ForEach(limited) { AgentLimitCard(tool: $0, limits: limits.all[$0.id] ?? [], accent: accent) }
+            }
+            .padding(.top, center.sessions.isEmpty || limited.isEmpty ? 0 : AgentsModule.rowGap)
         }
     }
 
@@ -1543,7 +1594,7 @@ struct AgentsPage: View {
     private var tools: some View {
         VStack(spacing: 0) {
             header(L.agentTools) {
-                if !center.sessions.isEmpty {
+                if !center.sessions.isEmpty || !limited.isEmpty {
                     IslandIconButton(symbol: "checkmark", help: L.agents) { screen.choosesTools = false }
                 }
             }
@@ -1586,7 +1637,7 @@ struct AgentToolList: View {
         let problem = setup.problems[tool.id]
         return HStack(spacing: 8) {
             Text(tool.name).font(.system(size: 12)).foregroundStyle(.white.opacity(0.85)).layoutPriority(1)
-            Text(problem.map(L.agentProblem) ?? (needsTrust(tool) ? L.agentTrust : L.agentAbility(tool.ability)))
+            Text(problem.map(L.agentProblem) ?? (needsTrust(tool) ? L.agentTrust : ability(tool)))
                 .font(.system(size: 10.5))
                 .foregroundStyle(problem != nil || needsTrust(tool) ? AgentWing.alert : .white.opacity(0.45))
                 .lineLimit(1)
@@ -1599,6 +1650,11 @@ struct AgentToolList: View {
                 .tint(accent)
         }
         .frame(height: Island.control)
+    }
+
+    private func ability(_ tool: AgentTool) -> String {
+        tool.id == AgentTool.claude.id && setup.on.contains(tool.id) && setup.hasOwnStatusLine
+            ? L.agentNoLimits : L.agentAbility(tool.ability)
     }
 
     private func needsTrust(_ tool: AgentTool) -> Bool {
@@ -1729,9 +1785,9 @@ extension L {
     static var agents: String { t("AI agentlar", "ИИ-агенты", "AI agents") }
     static var agentTools: String { t("Qaysi agentlar ko'rinsin", "Какие агенты показывать", "Agents to show") }
     static var agentToolsNote: String {
-        t("Yoqilsa, shu dasturning sozlamasiga NowBar hook'i qo'shiladi",
-          "При включении в настройки программы добавится хук NowBar",
-          "Turning one on adds a NowBar hook to that tool's settings")
+        t("Yoqilsa, dastur sozlamasiga NowBar hook'i qo'shiladi (Claude Code'da status line ham)",
+          "При включении в настройки программы добавится хук NowBar (в Claude Code и status line)",
+          "Turning one on adds a NowBar hook to its settings (and a status line in Claude Code)")
     }
     static var agentNoTools: String { t("Hech qanday agent topilmadi", "Агенты не найдены", "No agents found") }
     static func agentAbility(_ ability: AgentTool.Ability) -> String {
@@ -1740,6 +1796,9 @@ extension L {
         case .status: return t("faqat holat", "только статус", "status only")
         case .finish: return t("faqat tugagani", "только завершение", "only when done")
         }
+    }
+    static var agentNoLimits: String {
+        t("limitsiz: o'z status line'ingiz bor", "без лимитов: у вас свой status line", "no limits: you have your own status line")
     }
     static var agentTrust: String {
         t("Codex'da /hooks orqali tasdiqlang", "подтвердите в Codex через /hooks", "trust it in Codex with /hooks")

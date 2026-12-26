@@ -454,7 +454,15 @@ final class Island: ObservableObject {
     }
     static let maxBody = max(expandedBody + lyricsBody, settingsBody, homeBody(rows: homeRows))
 
-    enum Page: Hashable { case home, player, module(String), settings, more, notice }
+    enum Page: Hashable {
+        case home, player, module(String), settings, more, notice
+
+        /// Sozlamada saqlanadigan nom (tezkor tugma sahifasi).
+        var key: String {
+            if case .module(let id) = self { return id }
+            return self == .home ? "home" : self == .player ? Modules.player : ""
+        }
+    }
 
     /// Island ochilganda qaysi sahifa chiqadi. Javob kutayotgan narsa birinchi. Bitta narsa faol bo'lsa o'zining
     /// sahifasi, bir nechtasi bo'lsa hammasi ko'rinadigan bosh sahifa.
@@ -1272,7 +1280,28 @@ final class IslandPanel: NSPanel {
     /// Klaviatura boshqa oynaga o'tganda chaqiriladi (Esc, Cmd+Tab, boshqa joy bosildi).
     var onResignKey: () -> Void = {}
 
-    override func cancelOperation(_ sender: Any?) { endTyping() }
+    /// Tezkor tugma bilan ochilgan: yopilguncha klaviatura island'da turadi, matn yozilmasa ham.
+    private(set) var holdsKeyboard = false
+    /// Shu holatda Esc va chap/o'ng strelkalar.
+    var onCancel: () -> Void = {}
+    var onTurn: (Int) -> Void = { _ in }
+
+    func takeKeyboard() {
+        holdsKeyboard = true
+        makeKey()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        guard holdsKeyboard else { return super.keyDown(with: event) }
+        switch event.keyCode {
+        case 53: onCancel()
+        case 123: onTurn(-1)
+        case 124: onTurn(1)
+        default: break // boshqa tugmalar ovoz chiqarmasin
+        }
+    }
+
+    override func cancelOperation(_ sender: Any?) { holdsKeyboard ? onCancel() : endTyping() }
 
     override func resignKey() {
         super.resignKey()
@@ -1284,15 +1313,16 @@ final class IslandPanel: NSPanel {
     @discardableResult
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let done = super.makeFirstResponder(responder)
-        if isKeyWindow, !isTyping {
+        if isKeyWindow, !isTyping, !holdsKeyboard {
             DispatchQueue.main.async { [weak self] in
-                if let self, !self.isTyping { self.endTyping() }
+                if let self, !self.isTyping, !self.holdsKeyboard { self.endTyping() }
             }
         }
         return done
     }
 
     func endTyping() {
+        holdsKeyboard = false
         guard isKeyWindow else { return }
         // Klaviatura avvalgi oynaga qaytsin: faol bo'lmagan ilovaning paneli buni faqat ekrandan olinganda qiladi.
         orderOut(nil)
@@ -1490,13 +1520,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         listenToVolume()
         listenToModules()
         pins = MenuBarPins(player: player, island: island) { [weak self] in self?.openFromMenuBar($0) } close: { [weak self] in
-            guard let self, !self.hovering else { return } // macOS fokus ko'chganda ham yopishni so'raydi
+            guard let self, !self.hovering, !self.panel.holdsKeyboard else { return } // macOS fokus ko'chganda ham yopishni so'raydi
             self.setExpanded(false)
         }
         player.start()
         startMouseTracking()
 
-        if !WelcomeController.wasShown { welcome.show() }
+        Shortcut.shared.start { [weak self] in self?.toggleFromShortcut() }
+
+        welcome.showIfNeeded()
     }
 
     /// NowBar ishlab turganda uni qayta ochish (Applications, Spotlight): sozlamalar oynasi ochiladi.
@@ -1538,7 +1570,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.appearance = NSAppearance(named: .darkAqua) // island doim qora: matn maydonlari yorug' rejimda ham o'qilsin
         panel.ignoresMouseEvents = true
         // Kursor chetda turib yozish tugasa, sichqoncha qimirlashini kutmay island yopiladi.
-        panel.onResignKey = { [weak self] in DispatchQueue.main.async { self?.trackMouse() } }
+        panel.onResignKey = { [weak self] in
+            DispatchQueue.main.async {
+                if self?.panel.holdsKeyboard == true { self?.closeFromShortcut() }
+                self?.trackMouse()
+            }
+        }
+        panel.onCancel = { [weak self] in self?.closeFromShortcut() }
+        panel.onTurn = { [weak self] in self?.island.turnPage($0) }
 
         desktopMarker = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -1705,7 +1744,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func displayChanged(_ t: Track) {
         defer { lastTitle = t.title }
         syncLyrics()
-        guard !lastTitle.isEmpty, t.title != lastTitle, !hovering, island.page == .player else { return }
+        guard !lastTitle.isEmpty, t.title != lastTitle, !hovering, !panel.holdsKeyboard, island.page == .player else { return }
         showTemporarily(page: .player, for: Self.peekDuration)
     }
 
@@ -1715,7 +1754,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setExpanded(true)
         peek?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.hovering else { return }
+            guard let self, !self.hovering, !self.panel.holdsKeyboard else { return }
             self.setExpanded(false)
         }
         peek = work
@@ -1729,6 +1768,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         peekMouse = NSEvent.mouseLocation
         showTemporarily(page: page, for: Self.pinDuration)
+    }
+
+    /// Tezkor tugma: ochadi va klaviaturani oladi, ikkinchi marta bosilsa yopadi.
+    private func toggleFromShortcut() {
+        if panel.holdsKeyboard { return closeFromShortcut() }
+        if hiddenInFullScreen {
+            shownWithMenuBar = true
+            updateFullScreenVisibility()
+        }
+        peek?.cancel()
+        peekMouse = NSEvent.mouseLocation
+        let chosen = Shortcut.shared.page.flatMap { page in island.pages.first { $0.key == page } }
+        island.page = chosen ?? openingPage
+        panel.takeKeyboard()
+        setExpanded(true)
+    }
+
+    private func closeFromShortcut() {
+        hovering = false
+        setExpanded(false)
+        // Kursor notch ustida turgan bo'lsa ham island yopiq qoladi, qimirlaguncha.
+        peekMouse = NSEvent.mouseLocation
+        followMenuBar(NSEvent.mouseLocation)
+        showWaitingNotice()
+    }
+
+    private var openingPage: Island.Page {
+        Island.opening(playing: player.display.isPlaying, hasTrack: island.hasTrack,
+                       active: island.modules.active.map { (.module($0.module.id), $0.activity.level) })
     }
 
     private func updateVisibility(hasTrack: Bool) {
@@ -1754,7 +1822,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let supported = Lyrics.supports(player.display)
         // Yangi qo'shiqning ijrochisi yoki davomiyligi kechikib kelishi mumkin: ochiq turgan matn joyi shu zahoti
         // yig'ilsa, kursor island'dan tashqarida qolib, island yopilib ketardi.
-        let show = ready && hovering && lyrics.open && (supported || island.showsLyrics)
+        let show = ready && (hovering || panel.holdsKeyboard) && lyrics.open && (supported || island.showsLyrics)
         let line = ready && supported && lyrics.mode == .always && player.display.isPlaying && !hiddenInFullScreen
         // Qulf ekranidagi pleyer matnni island'ning holatidan qat'i nazar ko'rsatadi.
         let locked = lyrics.onLockScreen && lyrics.enabled && supported
@@ -1799,7 +1867,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// O'zi ochiladigan xabar. Foydalanuvchi island bilan ishlayotgan bo'lsa sahifa uning qo'li ostida almashmaydi.
     private func show(_ notice: Notice) {
-        guard !hovering, !hiddenInFullScreen else {
+        guard !hovering, !panel.holdsKeyboard, !hiddenInFullScreen else {
             if notice.waits { waitingNotice = notice }
             return
         }
@@ -1811,7 +1879,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Kursor island'dan ketdi yoki to'liq ekran yopildi: kutib turgan xabar endi chiqadi.
     private func showWaitingNotice() {
-        guard let notice = waitingNotice, !hovering, !hiddenInFullScreen else { return }
+        guard let notice = waitingNotice, !hovering, !panel.holdsKeyboard, !hiddenInFullScreen else { return }
         waitingNotice = nil
         if notice.isCurrent() { show(notice) }
     }
@@ -1899,9 +1967,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         // Matn yozib turib boshqa joy bosilsa, yozish tugaydi va island yopiladi.
         typingMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] _ in
-            guard let self, self.panel.isTyping,
+            guard let self, self.panel.isTyping || self.panel.holdsKeyboard,
                   // Yapon, xitoy va shu kabi tillarda variantlar oynasi ham boshqa jarayonniki.
                   (self.panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return }
+            if self.panel.holdsKeyboard { return self.closeFromShortcut() }
             self.panel.endTyping()
             self.trackMouse()
         }
@@ -1966,8 +2035,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if inside, let dragging {
                 island.page = .module(dragging.id)
             } else if inside, !island.expanded || island.page == .notice {
-                island.page = Island.opening(playing: player.display.isPlaying, hasTrack: island.hasTrack,
-                                             active: island.modules.active.map { (.module($0.module.id), $0.activity.level) })
+                island.page = openingPage
             }
             setExpanded(inside)
             if !inside { showWaitingNotice() }
@@ -1986,7 +2054,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   mouse.y >= screenFrame.maxY - 2 || isMenuBarOpen else { return }
             shownWithMenuBar = true
             updateFullScreenVisibility()
-        } else if hovering || overMenuBar || pins?.isOpen == true {
+        } else if hovering || overMenuBar || pins?.isOpen == true || panel.holdsKeyboard {
             menuBarHide?.cancel()
             menuBarHide = nil
         } else if menuBarHide == nil {

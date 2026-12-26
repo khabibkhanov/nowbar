@@ -208,6 +208,11 @@ final class NotesModule: IslandModule {
     init() { super.init(id: "notes", symbol: "checklist", defaultOn: false) }
 
     override var title: String { L.notes }
+    override var summary: String {
+        L.t("Tezkor yozuv va bajariladigan ishlar",
+            "Быстрые заметки и дела",
+            "Quick notes and to-dos")
+    }
     override func start() { store.load() }
     override func stop() { store.flush() }
     override func showDemo() { store.showDemo() }

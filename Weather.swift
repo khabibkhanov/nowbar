@@ -429,6 +429,11 @@ final class WeatherModule: IslandModule {
     init() { super.init(id: "weather", symbol: "cloud.sun.fill", defaultOn: false) }
 
     override var title: String { L.weather }
+    override var summary: String {
+        L.t("Tanlangan shahar ob-havosi. Shahar nomi onlayn xizmatga ketadi",
+            "Погода в выбранном городе. Город уходит в онлайн-сервис",
+            "Weather for your city. The city goes to an online service")
+    }
     override func start() { weather.start() }
     override func stop() { weather.stop() }
 
