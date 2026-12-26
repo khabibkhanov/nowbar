@@ -10,7 +10,7 @@ struct AgentLimit: Codable, Equatable {
 }
 
 /// AI asboblarning limitlari. NowBar tokenlarni o'qimaydi: Claude Code'dan uning o'z `/usage` buyrug'i so'raladi (model
-/// ishlatilmaydi, limit sarflanmaydi), Codex esa o'z seans fayliga yozadi. Gemini CLI, OpenCode va Cursor'da bunday yo'l yo'q.
+/// ishlatilmaydi, limit sarflanmaydi), Codex esa o'z seans fayliga yozadi. Qolganlarida bunday hujjatlashtirilgan yo'l yo'q.
 final class AgentLimits: ObservableObject {
     /// Nega son yo'q.
     enum Problem { case reading, notFound, noPlan, failed, unused }

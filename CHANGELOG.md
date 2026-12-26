@@ -7,7 +7,7 @@ NowBar is now a full Dynamic Island for the notch: music is one part of it. Musi
 - Home: the time, a greeting, the date, battery and everything that is active now on one page.
 - Pages: icons beside the notch or a two-finger swipe to the side switch between them. The island opens on what matters now: something waiting for you first, then a running timer or the music. The open island is wider.
 - Settings window: all options in one place. Open it from the island's settings page or by opening NowBar again. Drag pages into the order you like.
-- AI agents: see when Claude Code, Codex, Gemini CLI, OpenCode or Cursor is working, waiting or done, and answer Claude Code, Codex and OpenCode permission requests from the notch.
+- AI agents: see when Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Cursor, Copilot CLI, Qwen Code, Devin or Amp is working or done, and answer Claude Code, Codex, OpenCode, Qwen Code and Devin permission requests from the notch. Only the ones installed on your Mac are listed.
 - AI usage limits: how much of the Claude Code and Codex limits is used and when they reset, with a warning at 90%. Claude's number covers the terminal and the Claude app.
 - Keyboard shortcut: Control-Option-Command-N opens NowBar from anywhere, arrows switch pages, Esc closes. Change it, pick a page or turn it off in settings.
 - First-run window: choose the features you need. If you update from 1.x it is offered once and keeps your settings.

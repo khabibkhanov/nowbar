@@ -50,8 +50,10 @@ struct AgentTool: Identifiable {
         case nested(path: String, unitsPerSecond: Int, hooks: [Hook])
         /// {"version": 1, "hooks": {"stop": [{"command", "timeout"}]}}
         case flat(path: String, hooks: [Hook])
+        /// {"nowbar": {"Stop": [{"type", "command", "timeout"}]}}, asbob (tool) hodisalari esa matcher va "hooks" ichida.
+        case named(path: String, hooks: [Hook])
         /// Butunlay o'zimizniki bo'lgan plagin fayli.
-        case plugin(path: String)
+        case plugin(path: String, text: (_ socket: String) -> String)
     }
 
     let id: String
@@ -68,7 +70,7 @@ struct AgentTool: Identifiable {
     let parse: ([String: Any]) -> AgentEvent?
     var answer: (Bool) -> [String: Any] = { _ in [:] }
 
-    static let all = [claude, codex, gemini, opencode, cursor]
+    static let all = [claude, codex, antigravity, gemini, opencode, cursor, copilot, qwen, devin, amp]
 
     static let claude = AgentTool(
         id: "claude", name: "Claude Code", symbol: "asterisk", ability: .answers, apps: ["com.anthropic.claudefordesktop"], command: "claude",
@@ -83,7 +85,10 @@ struct AgentTool: Identifiable {
             Hook(event: "Interrupt", since: "2.1.335"),
             Hook(event: "SessionEnd", timeout: 1),
         ]),
-        hold: 570, parse: hookEvent, answer: hookAnswer)
+        hold: 570,
+        // Devin Claude'ning hook'larini ham ishga tushiradi, lekin papkani yubormaydi: u Claude bo'lib ko'rinmasin.
+        parse: { $0["cwd"] == nil ? nil : hookEvent($0) },
+        answer: hookAnswer)
 
     /// Codex o'z so'rovini hook tugagandan keyingina ko'rsatadi: terminaldagi odam uzoq kutib qolmasin.
     static let codex = AgentTool(
@@ -122,24 +127,108 @@ struct AgentTool: Identifiable {
             return AgentEvent(session: session, folder: data["cwd"] as? String ?? "", kind: kind)
         })
 
-    static let opencode = AgentTool(
-        id: "opencode", name: "OpenCode", symbol: "terminal", ability: .answers, apps: ["ai.opencode.desktop"], command: "opencode",
-        config: .plugin(path: ".config/opencode/plugins/nowbar.js"),
-        hold: 570,
+    /// Ilova, IDE va CLI bitta faylni o'qiydi. Ruxsat so'ralgani haqida hodisa yo'q: PreToolUse har buyruqda, tekshiruvdan
+    /// oldin ishlaydi. Shuning uchun faqat holat, kutish esa agent savol berganda ko'rinadi.
+    static let antigravity = AgentTool(
+        id: "antigravity", name: "Antigravity", symbol: "arrow.up.circle", ability: .status,
+        apps: ["com.google.antigravity", "com.google.antigravity-ide"], command: "agy",
+        config: .named(path: ".gemini/config/hooks.json", hooks: [
+            Hook(event: "PreInvocation"),
+            Hook(event: "PreToolUse", matcher: "ask_question"),
+            Hook(event: "Stop"),
+        ]),
         parse: { data in
             let kind: AgentEvent.Kind
-            switch data["event"] as? String {
-            case "working": kind = .working
-            case "ask": kind = .ask(tool: data["tool"] as? String ?? "", input: data["input"] ?? [:])
-            case "finished": kind = .finished
-            case "failed": kind = .failed(data["error"] as? String ?? "")
-            case "idle": kind = .idle
-            case "ended": kind = .ended
+            switch data["hookEventName"] as? String {
+            case "PreInvocation": kind = .working
+            case "PreToolUse": kind = .waiting
+            case "Stop":
+                switch data["terminationReason"] as? String ?? "" {
+                case "USER_CANCELED": kind = .interrupted
+                case "ERROR": kind = .failed(data["error"] as? String ?? "")
+                case let reason where reason.hasPrefix("MAX_"): kind = .failed(reason)
+                default: kind = .finished
+                }
             default: return nil
             }
-            guard let session = data["session"] as? String else { return nil }
-            return AgentEvent(session: session, folder: data["cwd"] as? String ?? "", kind: kind)
-        },
+            guard let conversation = data["conversationId"] as? String else { return nil }
+            let root = data["rootConversationId"] as? String ?? ""
+            let isSubagent = !root.isEmpty && root != conversation
+            // Yordamchi agent tugagani butun ish tugagani emas.
+            if isSubagent, data["hookEventName"] as? String == "Stop" { return nil }
+            let folder = data["cwd"] as? String ?? ""
+            return AgentEvent(session: isSubagent ? root : conversation, agent: isSubagent ? conversation : "",
+                              folder: folder.isEmpty ? (data["workspacePaths"] as? [String])?.first ?? "" : folder, kind: kind)
+        })
+
+    /// Copilot'ning permissionRequest hook'i har buyruqda, qoidalardan ham oldin ishlaydi: javob bersak har biri to'xtab
+    /// qolardi. So'rov haqiqatan chiqqanini notification aytadi.
+    static let copilot = AgentTool(
+        id: "copilot", name: "Copilot CLI", symbol: "airplane", ability: .status, command: "copilot",
+        config: .flat(path: ".copilot/hooks/nowbar.json", hooks: [
+            Hook(event: "UserPromptSubmit"),
+            Hook(event: "PostToolUse"),
+            Hook(event: "notification", matcher: "permission_prompt|elicitation_dialog"),
+            Hook(event: "Stop"),
+            Hook(event: "ErrorOccurred"),
+            Hook(event: "SessionEnd"),
+        ]),
+        parse: { data in
+            // Xabarnoma hodisasi maydonlarni boshqacha nomlaydi.
+            guard let session = data["session_id"] as? String ?? data["sessionId"] as? String else { return nil }
+            let kind: AgentEvent.Kind
+            switch data["hook_event_name"] as? String {
+            case "UserPromptSubmit": kind = .working
+            case "PostToolUse": kind = .used(tool: data["tool_name"] as? String ?? "", input: data["tool_input"] ?? [:])
+            case "Notification": kind = .waiting
+            case "Stop": kind = .finished
+            case "ErrorOccurred":
+                guard data["recoverable"] as? Bool == false else { return nil }
+                kind = .failed((data["error"] as? [String: Any])?["message"] as? String ?? "")
+            case "SessionEnd": kind = .ended
+            default: return nil
+            }
+            return AgentEvent(session: session, agent: data["agent_id"] as? String ?? "",
+                              folder: data["cwd"] as? String ?? "", kind: kind)
+        })
+
+    /// Hodisalari Claude Code'niki bilan bir xil shaklda. O'z so'rovini hook tugagandan keyin ko'rsatadi.
+    static let qwen = AgentTool(
+        id: "qwen", name: "Qwen Code", symbol: "q.circle", ability: .answers, command: "qwen",
+        config: .nested(path: ".qwen/settings.json", unitsPerSecond: 1, hooks: [
+            Hook(event: "UserPromptSubmit"),
+            Hook(event: "PermissionRequest", asks: true),
+            Hook(event: "PostToolUse"),
+            Hook(event: "PostToolUseFailure"),
+            Hook(event: "Notification", matcher: "permission_prompt|idle_prompt"),
+            Hook(event: "Stop"),
+            Hook(event: "StopFailure"),
+            Hook(event: "SessionEnd"),
+        ]),
+        hold: 45, parse: hookEvent, answer: hookAnswer)
+
+    /// Devin CLI va Devin Desktop (avvalgi Windsurf).
+    static let devin = AgentTool(
+        id: "devin", name: "Devin", symbol: "wind", ability: .answers, command: "devin",
+        config: .nested(path: ".config/devin/config.json", unitsPerSecond: 1, hooks: [
+            Hook(event: "UserPromptSubmit"),
+            Hook(event: "PermissionRequest", asks: true),
+            Hook(event: "PostToolUse"),
+            Hook(event: "Stop"),
+            Hook(event: "SessionEnd"),
+        ]),
+        hold: 45, parse: hookEvent,
+        answer: { $0 ? ["decision": "approve"] : ["decision": "block", "reason": "Denied by the user in NowBar."] })
+
+    /// Amp plagini ruxsat so'ralganini bilmaydi: faqat ishlayapti va tugadi.
+    static let amp = AgentTool(
+        id: "amp", name: "Amp", symbol: "bolt", ability: .status, command: "amp",
+        config: .plugin(path: ".config/amp/plugins/nowbar.ts", text: AgentFiles.ampPluginText), parse: pluginEvent)
+
+    static let opencode = AgentTool(
+        id: "opencode", name: "OpenCode", symbol: "terminal", ability: .answers, apps: ["ai.opencode.desktop"], command: "opencode",
+        config: .plugin(path: ".config/opencode/plugins/nowbar.js", text: AgentFiles.pluginText),
+        hold: 570, parse: pluginEvent,
         answer: { ["reply": $0 ? "once" : "reject"] })
 
     /// Cursor'ning ruxsat hook'lari har buyruqda ishlaydi, "so'rov chiqdi" degan hodisasi yo'q: faqat tugaganini aytamiz.
@@ -158,6 +247,22 @@ struct AgentTool: Identifiable {
             return AgentEvent(session: session, folder: (data["workspace_roots"] as? [String])?.first ?? "", kind: kind)
         })
 
+    /// O'zimizning plaginlar yuboradigan hodisa.
+    private static func pluginEvent(_ data: [String: Any]) -> AgentEvent? {
+        let kind: AgentEvent.Kind
+        switch data["event"] as? String {
+        case "working": kind = .working
+        case "ask": kind = .ask(tool: data["tool"] as? String ?? "", input: data["input"] ?? [:])
+        case "finished": kind = .finished
+        case "failed": kind = .failed(data["error"] as? String ?? "")
+        case "idle": kind = .idle
+        case "ended": kind = .ended
+        default: return nil
+        }
+        guard let session = data["session"] as? String else { return nil }
+        return AgentEvent(session: session, folder: data["cwd"] as? String ?? "", kind: kind)
+    }
+
     /// Claude Code va Codex hodisalari bir xil shaklda.
     private static func hookEvent(_ data: [String: Any]) -> AgentEvent? {
         // Cursor Claude hook'larini ham ishga tushira oladi: bitta tugash ikki marta ko'rinmasin.
@@ -168,7 +273,7 @@ struct AgentTool: Identifiable {
         switch data["hook_event_name"] as? String {
         case "UserPromptSubmit": kind = .working
         // Bularga "ha" ning o'zi yetmaydi, tanlov terminalda qilinadi.
-        case "PermissionRequest" where ["AskUserQuestion", "ExitPlanMode"].contains(tool): kind = .waiting
+        case "PermissionRequest" where ["AskUserQuestion", "ExitPlanMode", "ask_user_question", "exit_plan_mode"].contains(tool): kind = .waiting
         case "PermissionRequest": kind = .ask(tool: tool, input: input)
         case "PostToolUse", "PostToolUseFailure": kind = .used(tool: tool, input: input)
         case "Notification": kind = data["notification_type"] as? String == "idle_prompt" ? .idle : .waiting
@@ -261,7 +366,7 @@ struct AgentFiles {
         # NowBar: tells the island what a coding agent is doing. Prints a decision only after a click in the island.
         # Any problem means no output and exit code 0, so the agent continues with its own prompt.
         use Socket;
-        END { $? = 0 }
+        END { print STDOUT '{}' if $ARGV[0] eq 'antigravity'; $? = 0 } # it logs an error when a hook prints nothing
         $SIG{PIPE} = 'IGNORE';
         $SIG{ALRM} = sub { die };
         open(STDERR, '>', '/dev/null');
@@ -302,6 +407,39 @@ struct AgentFiles {
     }
 
     static let pluginMark = "// NowBar plugin."
+
+    /// Amp plagini. Bun ichida ishlaydi, har bir xabar alohida ulanish.
+    static func ampPluginText(socket: String) -> String {
+        let path = JSONValue.string(socket).render(indent: "", unit: "")
+        return pluginMark + #"""
+         Shows Amp threads in the island; remove it in NowBar settings.
+        import net from "node:net"
+
+        let queue = Promise.resolve()
+
+        // In order, and any problem is silent: Amp never waits for the island.
+        function send(event, session, extra = {}) {
+          const body = Buffer.from(JSON.stringify({ event, session, cwd: process.cwd(), ...extra }))
+          queue = queue.then(() => new Promise((done) => {
+            const socket = net.connect(\#(path))
+            socket.setTimeout(1000, () => socket.destroy())
+            socket.on("error", () => {})
+            socket.on("close", done)
+            socket.on("connect", () => {
+              socket.write(`nowbar1 amp note ${process.pid} ${body.length}\n`)
+              socket.write(body)
+            })
+          }))
+        }
+
+        export default function (amp) {
+          amp.on("agent.start", (event) => { send("working", event.thread.id) })
+          amp.on("agent.end", (event) => {
+            send({ done: "finished", error: "failed" }[event.status] ?? "idle", event.thread.id)
+          })
+        }
+        """# + "\n"
+    }
 
     /// OpenCode plagini. 1.x funksiya kutadi, 2.x obyekt: qaysi biri ekanini `@opencode/plugin` borligidan bilamiz.
     static func pluginText(socket: String) -> String {
@@ -643,6 +781,15 @@ enum AgentProcess {
         return info.parent
     }
 
+    /// Hodisada papka bo'lmasa: asbob qaysi papkada ishlayapti.
+    static func folder(of pid: pid_t) -> String {
+        var info = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+        guard pid > 1, proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return "" }
+        let path = withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return path == "/" ? "" : path
+    }
+
     /// Asbob shu buyruqni ishga tushirganmi. Qobiq qo'shtirnoqlarni o'zgartiradi, shuning uchun faqat harf va raqamlar solishtiriladi.
     static func isRunning(_ command: String, under parent: pid_t) -> Bool {
         func plain(_ text: String) -> String { String(text.unicodeScalars.filter(CharacterSet.alphanumerics.contains)) }
@@ -731,9 +878,10 @@ final class AgentCenter: ObservableObject {
     private var starts: [UUID: DispatchSourceProcess] = [:]
 
     func receive(_ message: AgentServer.Message) {
-        guard let tool = AgentTool.all.first(where: { $0.id == message.tool }), let event = tool.parse(message.body) else {
+        guard let tool = AgentTool.all.first(where: { $0.id == message.tool }), var event = tool.parse(message.body) else {
             return message.link.finish()
         }
+        if event.folder.isEmpty { event.folder = AgentProcess.folder(of: message.pid) }
         onHeard(tool)
         onEvent(tool)
         let id = tool.id + ":" + event.session
@@ -1204,22 +1352,28 @@ final class AgentSetup: ObservableObject {
 
     private func isInstalled(_ tool: AgentTool) -> Bool {
         switch tool.config {
-        case .plugin(let path): return (try? String(contentsOf: file(path), encoding: .utf8))?.hasPrefix(AgentFiles.pluginMark) == true
-        case .nested(let path, _, _), .flat(let path, _):
+        case .plugin(let path, _): return (try? String(contentsOf: file(path), encoding: .utf8))?.hasPrefix(AgentFiles.pluginMark) == true
+        case .nested(let path, _, _), .flat(let path, _), .named(let path, _):
             guard let data = try? Data(contentsOf: file(path)), let text = try? JSONText(data) else { return false }
-            return ours(in: text) != nil
+            return ours(in: text, under: key(tool)) != nil
         }
+    }
+
+    /// Hodisalar turadigan joy.
+    private func key(_ tool: AgentTool) -> String {
+        if case .named = tool.config { return "nowbar" }
+        return "hooks"
     }
 
     private func apply(_ tool: AgentTool, on: Bool) throws {
         switch tool.config {
-        case .plugin(let path):
+        case .plugin(let path, let text):
             let url = file(path)
             let old = try? Data(contentsOf: url)
             if let old, !old.starts(with: Data(AgentFiles.pluginMark.utf8)) { throw Problem.foreign }
             if on {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try write(Data(AgentFiles.pluginText(socket: files.socket.path).utf8), to: url, old: old)
+                try write(Data(text(files.socket.path).utf8), to: url, old: old)
             } else if old != nil {
                 try FileManager.default.removeItem(at: url)
             }
@@ -1240,7 +1394,14 @@ final class AgentSetup: ObservableObject {
             })
         case .flat(let path, let hooks):
             try edit(tool, file(path), on: on, isFlat: true, entries: hooks.map {
-                ($0.event, .object([("command", .string(files.command(tool, asks: $0.asks))), ("timeout", .number($0.timeout))]))
+                ($0.event, .object(($0.matcher.map { [("matcher", .string($0))] } ?? [])
+                    + [("command", .string(files.command(tool, asks: $0.asks))), ("timeout", .number($0.timeout))]))
+            })
+        case .named(let path, let hooks):
+            try edit(tool, file(path), on: on, isFlat: false, entries: hooks.map {
+                let command = JSONValue.object([("type", .string("command")), ("command", .string(files.command(tool, asks: $0.asks))),
+                                                ("timeout", .number($0.timeout))])
+                return ($0.event, $0.matcher.map { .object([("matcher", .string($0)), ("hooks", .array([command]))]) } ?? command)
             })
         }
     }
@@ -1265,18 +1426,19 @@ final class AgentSetup: ObservableObject {
         guard old != nil || on else { return }
         let source = old.map { $0.allSatisfy { [32, 9, 10, 13].contains($0) } ? Data("{}\n".utf8) : $0 } ?? Data("{}\n".utf8)
         guard var text = try? JSONText(source) else { throw Problem.unreadable }
+        let key = key(tool)
         do {
-            while let place = ours(in: text) { try text.remove(place.index, from: place.node) }
+            while let place = ours(in: text, under: key) { try text.remove(place.index, from: place.node) }
             if on {
                 if isFlat, text.member("version", of: text.root) == nil {
                     try text.append(.number(1), key: "version", to: text.root)
                 }
                 for (event, entry) in entries {
-                    if text.member("hooks", of: text.root) == nil {
-                        try text.append(.object([(event, .array([entry]))]), key: "hooks", to: text.root)
+                    if text.member(key, of: text.root) == nil {
+                        try text.append(.object([(event, .array([entry]))]), key: key, to: text.root)
                         continue
                     }
-                    guard let hooks = text.member("hooks", of: text.root), case .object = hooks.kind else { throw Problem.unreadable }
+                    guard let hooks = text.member(key, of: text.root), case .object = hooks.kind else { throw Problem.unreadable }
                     guard let list = text.member(event, of: hooks) else {
                         try text.append(.array([entry]), key: event, to: hooks)
                         continue
@@ -1287,20 +1449,20 @@ final class AgentSetup: ObservableObject {
             }
         } catch is JSONText.Invalid { throw Problem.unreadable }
         // Yozishdan oldin: o'zimiznikidan boshqa hech narsa o'zgarmaganiga ishonch hosil qilamiz.
-        guard let before = try? others(source, isFlat), let after = try? others(text.data, isFlat), before == after
+        guard let before = try? others(source, isFlat, key), let after = try? others(text.data, isFlat, key), before == after
         else { throw Problem.failed }
         guard text.data != old else { return }
         if let old { try backUp(old, name: tool.id + "-" + url.lastPathComponent) }
-        // hooks.json faqat hook'lar uchun: boshqa hech narsa qolmasa bo'sh fayl qoldirmaymiz.
-        if !on, url.lastPathComponent == "hooks.json", after.count == 0 {
+        // hooks.json va nowbar.json faqat hook'lar uchun: boshqa hech narsa qolmasa bo'sh fayl qoldirmaymiz.
+        if !on, ["hooks.json", "nowbar.json"].contains(url.lastPathComponent), after.count == 0 {
             return try FileManager.default.removeItem(at: url)
         }
         try write(text.data, to: url, old: old)
     }
 
     /// Olib tashlanadigan joy. Bizdan keyin bo'sh qoladigan guruh, hodisa va "hooks" ham ketadi.
-    private func ours(in text: JSONText) -> (node: JSONText.Node, index: Int)? {
-        guard let hooks = text.member("hooks", of: text.root) else { return nil }
+    private func ours(in text: JSONText, under key: String) -> (node: JSONText.Node, index: Int)? {
+        guard let hooks = text.member(key, of: text.root) else { return nil }
         let root = (text.root, text.children(text.root).firstIndex { $0.range == hooks.range } ?? 0)
         for (e, event) in text.children(hooks).enumerated() {
             for (g, group) in text.children(event).enumerated() {
@@ -1325,10 +1487,10 @@ final class AgentSetup: ObservableObject {
     }
 
     /// Bizning yozuvlarsiz mazmun, bo'sh qolgan idishlarsiz.
-    private func others(_ data: Data, _ isFlat: Bool) throws -> NSDictionary {
+    private func others(_ data: Data, _ isFlat: Bool, _ key: String) throws -> NSDictionary {
         var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         func isOurs(_ hook: Any) -> Bool { ((hook as? [String: Any])?["command"] as? String).map(files.isOurs) ?? false }
-        if var hooks = root["hooks"] as? [String: Any] {
+        if var hooks = root[key] as? [String: Any] {
             for (event, value) in hooks {
                 guard let list = value as? [Any] else { continue }
                 let rest = list.compactMap { group -> Any? in
@@ -1340,7 +1502,7 @@ final class AgentSetup: ObservableObject {
                 }
                 hooks[event] = rest.isEmpty ? nil : rest
             }
-            root["hooks"] = hooks.isEmpty ? nil : hooks
+            root[key] = hooks.isEmpty ? nil : hooks
         }
         if isFlat, root["version"] as? Int == 1 { root["version"] = nil }
         return root as NSDictionary
@@ -1398,8 +1560,8 @@ final class AgentsModule: IslandModule {
         let shown = CGFloat(min(count, rows)), cards = CGFloat(limits)
         return Island.control + gap + shown * Island.homeRow + cards * AgentLimitCard.height + max(shown + cards - 1, 0) * rowGap
     }
-    /// Eng baland sahifa: to'la ro'yxat va ikkala limit (Claude Code, Codex). Island oynasi shunga sig'adi.
-    static let maxHeight = listHeight(rows, limits: 2)
+    /// Eng baland sahifa: to'la ro'yxat va ikkala limit (Claude Code, Codex) yoki hamma asbob. Island oynasi shunga sig'adi.
+    static let maxHeight = max(listHeight(rows, limits: 2), toolsHeight(AgentTool.all.count))
     /// O'chirilgan asbobning limiti ko'rsatilmaydi: u endi yangilanmaydi.
     private var shownLimits: [AgentTool] { AgentLimits.tools.filter { setup.on.contains($0.id) } }
     // Asboblar: sarlavha, izoh, gap, qatorlar.
@@ -1885,12 +2047,15 @@ extension L {
     static func agentProblem(_ problem: AgentSetup.Problem) -> String {
         switch problem {
         case .unreadable: return t("sozlama fayli buzuq, tegilmadi", "файл настроек с ошибкой, не изменён", "settings file is invalid, left as is")
-        case .foreign: return t("nowbar.js boshqa fayl, tegilmadi", "nowbar.js чужой, не изменён", "nowbar.js isn't ours, left as is")
+        case .foreign: return t("nowbar plagini boshqa fayl, tegilmadi", "плагин nowbar чужой, не изменён", "the nowbar plugin isn't ours, left as is")
         case .failed: return t("yozib bo'lmadi, o'zgarmadi", "не удалось записать, не изменён", "couldn't save, nothing changed")
         }
     }
     static func agentState(_ session: AgentSession) -> String {
         switch session.state {
+        // Antigravity ko'pincha terminalda emas, o'z ilovasida ishlaydi.
+        case .waiting where session.tool.id == AgentTool.antigravity.id:
+            return t("javob kutyapti", "ждёт ответа", "waiting for you")
         case .waiting: return t("terminalda javob kutyapti", "ждёт ответа в терминале", "waiting in the terminal")
         case .working: return t("ishlayapti", "работает", "working")
         case .failed: return t("xato bilan to'xtadi", "остановился с ошибкой", "stopped with an error")
