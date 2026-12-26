@@ -21,6 +21,8 @@ struct Track: Equatable {
 /// macOS 15.4+ da MediaRemote faqat Apple ilovalariga ochiq, shuning uchun mediaremote-adapter
 /// /usr/bin/perl orqali ishga tushiriladi va JSON stream o'qiladi.
 final class Player: ObservableObject {
+    /// Ilovadagi yagona haqiqiy pleyer. Namunaviy holat (rasmlar, xush kelibsiz oynasi) uchun alohida nusxa yaratiladi.
+    static let shared = Player()
     static let green = Color(red: 30 / 255, green: 215 / 255, blue: 96 / 255)
     private static let youtubeRed = Color(red: 1, green: 0, blue: 51 / 255)
     /// "Ilova rangi" rejimida taniqli pleyerlarning brend rangi. Ro'yxatda yo'q ilova uchun uning belgisidagi rang olinadi.
@@ -876,21 +878,7 @@ struct IslandView: View {
     /// Tepasi qora qoladi, shunda notch bilan qo'shilib ketadi.
     private var background: some View {
         ZStack {
-            if player.useAlbumColor, let image = player.artwork {
-                // Color.clear o'lchamni island bilan cheklaydi: aks holda "fill" rasm freymni kattalashtirib yuboradi.
-                Color.clear.overlay(
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .scaleEffect(1.5)
-                        .blur(radius: 38)
-                        .saturation(1.5)
-                )
-                .clipped()
-            } else {
-                RadialGradient(colors: [player.accent.opacity(0.5), .clear],
-                               center: .bottomLeading, startRadius: 10, endRadius: 380)
-            }
+            PlayerBackdrop(player: player)
             // Notch balandligigacha to'liq qora: kamera atrofida rang ko'rinmasligi uchun.
             let notchEnd = island.notch.height / island.expandedSize.height
             LinearGradient(stops: [.init(color: .black, location: 0),
@@ -996,12 +984,12 @@ struct IslandView: View {
             let dur = max(t.duration, 1)
             let pos = scrub.map { $0 * dur } ?? player.position(at: ctx.date)
             HStack(spacing: 10) {
-                Text(time(pos)).frame(width: 30, alignment: .leading)
+                Text(Self.time(pos)).frame(width: 30, alignment: .leading)
                 ProgressBar(fraction: pos / dur, color: player.accent, onDrag: { scrub = $0 }) { f in
                     player.seek(to: f * dur)
                     scrub = nil
                 }
-                Text("-" + time(dur - pos)).frame(width: 34, alignment: .trailing)
+                Text("-" + Self.time(dur - pos)).frame(width: 34, alignment: .trailing)
             }
             .font(.system(size: 10, weight: .medium).monospacedDigit())
             .foregroundStyle(.white.opacity(0.55))
@@ -1066,9 +1054,32 @@ struct IslandView: View {
         .animation(.easeOut(duration: 0.2), value: on)
     }
 
-    private func time(_ s: Double) -> String {
+    static func time(_ s: Double) -> String {
         let v = Int(max(0, s))
         return String(format: "%d:%02d", v / 60, v % 60)
+    }
+}
+
+/// Xiralashtirilgan muqova yoki aksent rangidagi nur: island va qulf ekranidagi karta foni.
+struct PlayerBackdrop: View {
+    @ObservedObject var player: Player
+
+    var body: some View {
+        if player.useAlbumColor, let image = player.artwork {
+            // Color.clear o'lchamni island bilan cheklaydi: aks holda "fill" rasm freymni kattalashtirib yuboradi.
+            Color.clear.overlay(
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .scaleEffect(1.5)
+                    .blur(radius: 38)
+                    .saturation(1.5)
+            )
+            .clipped()
+        } else {
+            RadialGradient(colors: [player.accent.opacity(0.5), .clear],
+                           center: .bottomLeading, startRadius: 10, endRadius: 380)
+        }
     }
 }
 
@@ -1076,6 +1087,8 @@ struct IslandView: View {
 struct IslandControl: View {
     let symbol: String
     let size: CGFloat
+    /// Bosiladigan joy.
+    var area = CGSize(width: 30, height: Island.control)
     let action: () -> Void
 
     var body: some View {
@@ -1084,7 +1097,7 @@ struct IslandControl: View {
                 .font(.system(size: size))
                 .foregroundStyle(.white)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 30, height: Island.control)
+                .frame(width: area.width, height: area.height)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -1259,7 +1272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Island yopilish animatsiyasi ko'rinib ulgursin.
     private static let menuBarHideDelay: TimeInterval = 0.4
 
-    private let player = Player()
+    private let player = Player.shared
     private let island = Island()
     // Avtoyangilanish: Info.plist'dagi SUFeedURL (appcast.xml) ni fonda tekshiradi.
     private let updateDriverDelegate = UpdateDriverDelegate()
