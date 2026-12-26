@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import SwiftUI
 
-/// Quloqchin zaryadi: `pmset -g accps -xml`, tizimning o'zi biladigan aksessuarlar ro'yxati (macOS 13 dan beri bor).
+/// Tashqi qurilma zaryadi: `pmset -g accps -xml`, tizimning o'zi biladigan aksessuarlar ro'yxati (macOS 13 dan beri bor).
 /// Bluetooth freymvorklari ishlatilmaydi, shuning uchun ruxsat so'ralmaydi. system_profiler tanlanmadi: u CoreBluetooth
 /// orqali o'qiydi va ulangan qurilmaning zaryadini ba'zan umuman bermaydi.
 struct HeadphoneBattery: Equatable {
@@ -16,6 +16,11 @@ struct HeadphoneBattery: Equatable {
     var isKnown: Bool { single != nil || left != nil || right != nil || box != nil }
     /// Quloqdagi eng past zaryad: qutining zaryadi ogohlantirishga kirmaydi.
     var lowest: Int? { [single, left, right].compactMap { $0 }.min() }
+    var isLow: Bool { (lowest ?? 100) <= 20 }
+    var text: String {
+        [single.map { "\($0)%" }, left.map { "\(L.leftBud) \($0)%" }, right.map { "\(L.rightBud) \($0)%" },
+         box.map { "\(L.budCase) \($0)%" }].compactMap { $0 }.joined(separator: " · ")
+    }
 
     /// Chiqish bir nechta plist'dan iborat, oldida oddiy matn qatori ham bo'lishi mumkin.
     static func sources(in output: String) -> [[String: Any]] {
@@ -70,91 +75,152 @@ struct HeadphoneBattery: Equatable {
     }
 
     /// Asosiy oqimdan tashqarida. pmset odatda bir necha millisekundda tugaydi; osilib qolsa to'xtatiladi.
-    static func read(uid: String, name: String) -> HeadphoneBattery {
+    static func readSources() -> [[String: Any]] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
         process.arguments = ["-g", "accps", "-xml"]
         process.standardError = FileHandle.nullDevice
         let pipe = Pipe()
         process.standardOutput = pipe
-        guard (try? process.run()) != nil else { return HeadphoneBattery() }
+        guard (try? process.run()) != nil else { return [] }
         let timeout = DispatchWorkItem { process.terminate() }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2, execute: timeout)
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         timeout.cancel()
-        return HeadphoneBattery(sources(in: String(decoding: data, as: UTF8.self)), uid: uid, name: name)
+        return sources(in: String(decoding: data, as: UTF8.self))
     }
 }
 
-/// Bluetooth quloqchin ulanganda nomi va zaryadini bir marta ko'rsatadi. Ulanish CoreAudio xabaridan bilinadi, taymer yo'q.
+/// Ulangan qurilmalar: ulanganda nomi va zaryadi bir marta chiqadi, zaryadi kamayganda ogohlantiradi, sahifasida hammasi turadi.
+/// Ulanish tizim xabaridan bilinadi (CoreAudio va IOKit), zaryad esa qurilma ulanib turganda bir necha daqiqada bir o'qiladi.
+/// Kaliti quloqchinlar davridan qolgan: o'zgartirilmaydi.
 final class HeadphonesModule: IslandModule {
-    typealias Device = AudioOutput.Device
-
     /// Zaryad ulanishdan keyin kechikib, qismlari birin-ketin keladi: ketma-ket ikki o'qish bir xil bo'lsa darhol,
     /// aks holda oxirgi urinishda bori ko'rsatiladi. Bitta ulanishga doim bitta xabar.
     private static let retries: [TimeInterval] = [0.5, 0.7, 0.8, 1, 1]
     /// Shuncha vaqt ichida qaytgan qurilma uzilmagan hisoblanadi (aloqa uzilib-ulanishi, mikrofon rejimiga o'tish).
     private static let flap: TimeInterval = 10
+    /// Simsiz sichqoncha va klaviatura tejash uchun uzilib, qo'l tegishi bilan qaytadi: har safar xabar chiqmasin.
+    private static let inputFlap: TimeInterval = 30 * 60
+    /// Kompyuterga kirilganda va uyqudan turganda hammasi birdan ulanadi: bu xabar emas.
+    private static let launchQuiet: TimeInterval = 20
+    private static let wakeQuiet: TimeInterval = 15
+    private static let refreshInterval: TimeInterval = 5 * 60
 
-    private let read: (Device) -> HeadphoneBattery
+    // Sarlavha, gap, qatorlar.
+    static let gap: CGFloat = 8
+    static let rowGap: CGFloat = 6
+    private static let rows = 5
+
+    @Published private(set) var devices: [Peripheral] = []
+    private let read: () -> [[String: Any]]
+    private let inputs = InputDevices()
     private let queue = DispatchQueue(label: "uz.khabibkhanov.nowbar.headphones", qos: .utility)
-    private var subscription: AnyCancellable?
-    /// nil - birinchi ro'yxat hali kelmagan: ilova ochilganda ulanib turganlar xabar qilinmaydi.
-    private var connected: Set<String>?
+    private var subscriptions = Set<AnyCancellable>()
+    private var audio: [Peripheral] = [], input: [Peripheral] = []
+    private var quietUntil = Date.distantPast
     private var leftAt: [String: Date] = [:]
     /// Zaryadi kutilayotgan qurilma. Yangisi ulansa eskisi tashlanadi: island'da baribir bitta xabar turadi.
-    private var pending: (uid: String, token: UUID)?
+    private var pending: (id: String, token: UUID)?
+    /// Oxirgi aytilgan daraja (0, 1 - 20%, 2 - 10%). Birinchi o'qish faqat eslab qolinadi.
+    private var lowLevels: [String: Int] = [:]
+    private var timer: Timer?
 
-    init(read: @escaping (Device) -> HeadphoneBattery = { HeadphoneBattery.read(uid: $0.uid, name: $0.name) }) {
+    init(read: @escaping () -> [[String: Any]] = HeadphoneBattery.readSources) {
         self.read = read
-        super.init(id: "headphones", symbol: "headphones", defaultOn: true)
+        super.init(id: "headphones", symbol: "cable.connector", defaultOn: true)
+        inputs.onChange = { [weak self] in
+            self?.input = $0
+            self?.update()
+        }
     }
 
     override var title: String { L.headphones }
     override var summary: String {
-        L.t("AirPods ulanganda nomi va zaryadi",
-            "Имя и заряд AirPods при подключении",
-            "Name and battery of AirPods when they connect")
+        L.t("Quloqchin, sichqoncha, klaviatura va boshqalar: nomi va zaryadi",
+            "Наушники, мышь, клавиатура и другие: имя и заряд",
+            "Headphones, mouse, keyboard and more: name and battery")
     }
 
     override func start() {
-        subscription = AudioOutput.shared.$devices.sink { [weak self] in self?.update($0) }
+        quietUntil = Date() + Self.launchQuiet
+        AudioOutput.shared.$devices.sink { [weak self] in
+            self?.audio = $0.filter { ($0.isBluetooth || $0.isUSB) && !$0.uid.isEmpty }.map { Peripheral($0) }
+            self?.update()
+        }.store(in: &subscriptions)
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .sink { [weak self] _ in self?.quietUntil = Date() + Self.wakeQuiet }
+            .store(in: &subscriptions)
+        inputs.start()
     }
 
     override func stop() {
-        subscription = nil
-        connected = nil
-        leftAt = [:]
+        subscriptions = []
+        inputs.stop()
+        timer?.invalidate()
+        timer = nil
+        (devices, audio, input) = ([], [], [])
+        (leftAt, lowLevels) = ([:], [:])
         pending = nil
     }
 
-    func update(_ devices: [Device], now: Date = Date()) {
-        let bluetooth = devices.filter { $0.isBluetooth && !$0.uid.isEmpty }
-        let uids = Set(bluetooth.map(\.uid))
-        defer { connected = uids }
-        guard let connected else { return }
-        leftAt = leftAt.filter { now.timeIntervalSince($0.value) < Self.flap }
-        for uid in connected.subtracting(uids) {
+    override var pageHeight: CGFloat? {
+        guard !devices.isEmpty else { return nil }
+        let shown = CGFloat(min(devices.count, Self.rows))
+        return Island.control + Self.gap + shown * Island.homeRow + (shown - 1) * Self.rowGap
+    }
+    override func page(accent: Color) -> AnyView { AnyView(DevicesPage(module: self)) }
+
+    override func showDemo() {
+        devices = [
+            Peripheral(id: "a", name: "AirPods Pro", kind: .headphones, battery: HeadphoneBattery(left: 80, right: 84, box: 52)),
+            Peripheral(id: "b", name: "Magic Mouse", kind: .mouse, battery: HeadphoneBattery(single: 18)),
+            Peripheral(id: "c", name: "MX Keys", kind: .keyboard, battery: HeadphoneBattery(single: 90)),
+            Peripheral(id: "d", name: "USB Receiver", kind: .mouse),
+        ]
+    }
+
+    private func update() { update(audio + input) }
+
+    func update(_ found: [Peripheral], now: Date = Date()) {
+        let old = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
+        let ids = Set(found.map(\.id))
+        leftAt = leftAt.filter { now.timeIntervalSince($0.value) < Self.inputFlap }
+        for id in old.keys where !ids.contains(id) {
             // Xabari hali chiqmagan qurilma tez qaytsa, u baribir ko'rsatilishi kerak.
-            if pending?.uid == uid { pending = nil } else { leftAt[uid] = now }
+            if pending?.id == id { pending = nil } else { leftAt[id] = now }
         }
-        guard let device = bluetooth.last(where: { !connected.contains($0.uid) && leftAt[$0.uid] == nil }) else { return }
+        let new = found.map { device in
+            var device = device
+            if let known = old[device.id] { (device.battery, device.kind) = (known.battery, known.kind) }
+            return device
+        }
+        if new != devices { devices = new }
+        watchBatteries()
+        let added = found.filter { old[$0.id] == nil }
+        guard !added.isEmpty else { return }
+        let fresh = added.last { device in
+            leftAt[device.id].map { now.timeIntervalSince($0) >= (device.isAudio ? Self.flap : Self.inputFlap) } ?? true
+        }
+        guard now >= quietUntil, let device = fresh else { return refresh() }
         let token = UUID()
-        pending = (device.uid, token)
+        pending = (device.id, token)
         check(device, token, attempt: 0, last: HeadphoneBattery())
     }
 
-    private func check(_ device: Device, _ token: UUID, attempt: Int, last: HeadphoneBattery) {
+    private func check(_ device: Peripheral, _ token: UUID, attempt: Int, last: HeadphoneBattery) {
         queue.asyncAfter(deadline: .now() + Self.retries[attempt]) { [weak self] in
             guard let self else { return }
-            let battery = self.read(device)
+            let sources = self.read()
+            let battery = HeadphoneBattery(sources, uid: device.address, name: device.name)
             DispatchQueue.main.async {
                 guard self.pending?.token == token else { return }
+                self.apply(sources)
                 if (battery.isKnown && battery == last) || attempt == Self.retries.count - 1 {
                     self.pending = nil
                     // Oxirgi o'qish bo'sh chiqsa, avval ko'ringan qiymat yo'qolmasin.
-                    self.post(Self.notice(device.name, battery.isKnown ? battery : last))
+                    self.post(Self.notice(device, battery.isKnown ? battery : last))
                 } else {
                     self.check(device, token, attempt: attempt + 1, last: battery.isKnown ? battery : last)
                 }
@@ -162,24 +228,62 @@ final class HeadphonesModule: IslandModule {
         }
     }
 
-    static func notice(_ name: String, _ battery: HeadphoneBattery) -> Notice {
-        let parts = [battery.single.map { "\($0)%" }, battery.left.map { "\(L.leftBud) \($0)%" },
-                     battery.right.map { "\(L.rightBud) \($0)%" }, battery.box.map { "\(L.budCase) \($0)%" }]
-            .compactMap { $0 }
-        return Notice(symbol: symbol(name, battery), tint: (battery.lowest ?? 100) <= 20 ? .red : .white, title: name,
-                      text: parts.isEmpty ? L.headphonesConnected : parts.joined(separator: " · "))
+    static func notice(_ device: Peripheral, _ battery: HeadphoneBattery) -> Notice {
+        var device = device
+        if battery.isSpeaker { device.kind = .speaker }
+        return Notice(symbol: device.symbol, tint: battery.isLow ? .red : .white, title: device.name,
+                      text: battery.isKnown ? battery.text : L.headphonesConnected)
     }
 
-    private static func symbol(_ name: String, _ battery: HeadphoneBattery) -> String {
-        if battery.isSpeaker { return "hifispeaker.fill" }
-        if name.contains("AirPods Max") { return "airpodsmax" }
-        if name.contains("AirPods Pro") { return "airpodspro" }
-        return name.contains("AirPods") ? "airpods" : "headphones"
+    // MARK: Zaryad
+
+    private func watchBatteries() {
+        if devices.isEmpty {
+            timer?.invalidate()
+            timer = nil
+        } else if timer == nil {
+            let new = Timer(timeInterval: Self.refreshInterval, repeats: true) { [weak self] _ in self?.refresh() }
+            new.tolerance = Self.refreshInterval / 5
+            RunLoop.main.add(new, forMode: .common)
+            timer = new
+        }
+    }
+
+    func refresh() {
+        queue.async { [weak self] in
+            guard let sources = self?.read() else { return }
+            DispatchQueue.main.async { self?.apply(sources) }
+        }
+    }
+
+    func apply(_ sources: [[String: Any]]) {
+        var new = devices
+        for index in new.indices {
+            let device = new[index]
+            let battery = HeadphoneBattery(sources, uid: device.address, name: device.name)
+            // Vaqtincha noma'lum bo'lib qolsa oxirgi ma'lum qiymat turadi.
+            guard battery.isKnown else { continue }
+            new[index].battery = battery
+            if battery.isSpeaker { new[index].kind = .speaker }
+            warn(new[index])
+        }
+        if new != devices { devices = new }
+    }
+
+    private func warn(_ device: Peripheral) {
+        guard let lowest = device.battery.lowest else { return }
+        let level = lowest <= 10 ? 2 : lowest <= 20 ? 1 : 0
+        let last = lowLevels[device.id]
+        lowLevels[device.id] = level
+        guard let last, level > last, pending?.id != device.id else { return }
+        let id = device.id
+        post(Notice(symbol: device.symbol, tint: .red, title: L.deviceLow(device.name), text: device.battery.text, waits: true,
+                    isCurrent: { [weak self] in self?.devices.contains { $0.id == id && $0.battery.isLow } == true }))
     }
 }
 
 extension L {
-    static var headphones: String { t("Quloqchin", "Наушники", "Headphones") }
+    static var headphones: String { t("Ulangan qurilmalar", "Подключённые устройства", "Connected devices") }
     static var headphonesConnected: String { t("Ulandi", "Подключено", "Connected") }
     static var leftBud: String { t("Chap", "Левый", "Left") }
     static var rightBud: String { t("O'ng", "Правый", "Right") }

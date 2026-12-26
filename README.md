@@ -25,7 +25,7 @@
 - Works with any app that reports "Now Playing" to macOS.
 - Synced lyrics under the player, and a line under the closed notch if you like, from [LRCLIB](https://lrclib.net). Off by default.
 - A home page with the time, battery and everything that is active now. Switch pages with the icons beside the notch or a two-finger swipe.
-- Focus timer, keep-awake switch, battery and headphone notices.
+- Focus timer, keep-awake switch, battery notices. Connected devices (headphones, mouse, keyboard, game controllers) with their battery, without the Bluetooth permission.
 - AI agents (optional): see when Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, Cursor, Copilot CLI, Qwen Code, Devin or Amp is working or done, and answer Claude Code, Codex, OpenCode, Qwen Code and Devin permission requests from the notch. Only the ones installed on your Mac are listed. Shows how much of the Claude Code and Codex usage limits is used: NowBar asks Claude Code's own `/usage` command and reads Codex session files, never your login. Turning a tool on adds a NowBar hook to its settings; turning it off removes it.
 - A global keyboard shortcut (Control-Option-Command-N, changeable) that needs no Accessibility permission.
 - Lock screen player (optional): control music without unlocking. Uses private macOS APIs and hides itself where they are unavailable.
@@ -85,7 +85,7 @@ Only the Xcode command line tools are needed (`swiftc`, `lipo`, `codesign`).
 | `AgentLimits.swift` | Usage limits reported by Claude Code and Codex |
 | `Shortcut.swift` | Global keyboard shortcut |
 | `Lock.swift`, `Pins.swift`, `Displays.swift` | Lock screen player, menu bar items, displays and the no-notch look |
-| `CalendarEvents.swift`, `Clipboard.swift`, `Headphones.swift`, `Notes.swift`, `Shelf.swift`, `Stats.swift`, `Weather.swift` | One optional feature each |
+| `CalendarEvents.swift`, `Clipboard.swift`, `Headphones.swift` with `Devices.swift`, `Notes.swift`, `Shelf.swift`, `Stats.swift`, `Weather.swift` | One optional feature each |
 | `SettingsWindow.swift`, `Settings.swift` | Settings window, quick settings in the island |
 | `Welcome.swift`, `Feedback.swift` | First-run window, feedback form |
 | `Assets.swift`, `scripts/render-assets.sh` | Renders the app icon and website images |

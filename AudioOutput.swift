@@ -13,6 +13,7 @@ final class AudioOutput: ObservableObject {
         /// Qurilma qayta ulanganda ham o'zgarmaydi (`id` o'zgaradi).
         let uid: String
         let isBluetooth: Bool
+        var isUSB = false
     }
 
     static let shared = AudioOutput()
@@ -121,7 +122,8 @@ final class AudioOutput: ObservableObject {
         devices = Self.read(Self.system, Self.devicesAddress, [AudioDeviceID]())
             .filter { Self.hasOutput($0) && !Self.isHidden($0) }
             .map { Device(id: $0, name: Self.string($0, kAudioObjectPropertyName) ?? "?",
-                          uid: Self.string($0, kAudioDevicePropertyDeviceUID) ?? "", isBluetooth: Self.isBluetooth($0)) }
+                          uid: Self.string($0, kAudioDevicePropertyDeviceUID) ?? "", isBluetooth: Self.isBluetooth($0),
+                          isUSB: Self.transport($0) == kAudioDeviceTransportTypeUSB) }
     }
 
     private func reloadCurrent() {
@@ -231,8 +233,12 @@ final class AudioOutput: ObservableObject {
         read(device, address(kAudioDevicePropertyIsHidden, kAudioObjectPropertyScopeGlobal), UInt32(0)) != 0
     }
 
+    private static func transport(_ device: AudioDeviceID) -> UInt32 {
+        read(device, address(kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal), UInt32(0))
+    }
+
     private static func isBluetooth(_ device: AudioDeviceID) -> Bool {
-        let type = read(device, address(kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal), UInt32(0))
+        let type = transport(device)
         return type == kAudioDeviceTransportTypeBluetooth || type == kAudioDeviceTransportTypeBluetoothLE
     }
 

@@ -312,6 +312,8 @@ extension AgentTool {
 
     var app: URL? { apps.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first }
 
+    var appName: String? { app.map { $0.deletingPathExtension().lastPathComponent } }
+
     /// Shu Mac'da bormi: terminal buyrug'i yoki Mac ilovasi. Sozlama papkasi yetmaydi, u o'chirilgandan keyin ham qoladi.
     func isPresent(home: URL) -> Bool {
         if Self.path(of: command, home: home) != nil { return true }
@@ -1889,7 +1891,7 @@ struct AgentTrustButton: View {
 
     var body: some View {
         if let app = tool.app {
-            Button(L.agentOpen(tool.name)) { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }
+            Button(L.agentOpen(tool.appName ?? tool.name)) { NSWorkspace.shared.openApplication(at: app, configuration: .init()) }
                 .buttonStyle(.link).font(.system(size: 11))
         } else {
             Button(L.agentCopyHooks) {
@@ -2038,9 +2040,10 @@ extension L {
         }
     }
     static var agentTrust: String {
-        AgentTool.codex.app != nil
-            ? t("Codex: Settings > Hooks da tasdiqlang", "подтвердите в Codex: Settings > Hooks", "trust it in Codex: Settings > Hooks")
-            : t("Codex'da /hooks orqali tasdiqlang", "подтвердите в Codex через /hooks", "trust it in Codex with /hooks")
+        // Codex ChatGPT ilovasi ichida keladi: odam "Codex" degan ilovani qidirib yurmasin.
+        AgentTool.codex.appName.map {
+            t("oxirgi qadam: \($0) > Settings > Hooks", "последний шаг: \($0) > Settings > Hooks", "last step: \($0) > Settings > Hooks")
+        } ?? t("Codex'da /hooks orqali tasdiqlang", "подтвердите в Codex через /hooks", "trust it in Codex with /hooks")
     }
     static var agentCopyHooks: String { t("/hooks nusxasi", "Копировать /hooks", "Copy /hooks") }
     static var agentConnect: String { t("Agent ulash", "Подключить", "Connect") }

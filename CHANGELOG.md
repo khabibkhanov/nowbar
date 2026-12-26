@@ -21,7 +21,8 @@ NowBar is now a full Dynamic Island for the notch: music is one part of it. Musi
 - Weather for a city you choose, without location access.
 - System page: CPU, memory, free disk space and network speed, measured only while the page is open.
 - Menu bar pins: keep the song, the timer or CPU load in the menu bar, always or only when active.
-- Battery notices when you connect the charger and at 20% and 10%; name and battery of AirPods and other Bluetooth headphones when they connect.
+- Battery notices when you connect the charger and at 20% and 10%.
+- Connected devices: headphones, speakers, mouse, keyboard, trackpad and game controllers with their name and, where macOS knows it, battery. A notice when one connects or its battery gets low, and a page with everything connected now. No Bluetooth permission needed.
 - Macs without a notch get a compact pill, and with several displays you choose where the island lives or let it follow the cursor.
 
 ## 1.9.0
