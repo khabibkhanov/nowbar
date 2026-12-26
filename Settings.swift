@@ -43,14 +43,11 @@ struct IslandSettings: View {
             Color.clear.frame(height: 6)
 
             row(L.lyrics) {
-                Toggle("", isOn: Binding(get: { lyrics.enabled }, set: lyrics.setEnabled))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .tint(player.accent)
+                Segmented(options: [L.lyricsOff, L.lyricsOpen, L.lyricsAlways], selected: lyrics.mode.rawValue,
+                          accent: player.accent) { lyrics.setMode(Lyrics.Mode.allCases[$0]) }
             }
             // Yoqishdan oldin ham ko'rinadi: nima yuborilishi yashirin qolmasin.
-            Text(L.lyricsNote)
+            Text(lyrics.mode == .always ? L.lyricsAlwaysNote : L.lyricsNote)
                 .font(.system(size: 10))
                 .foregroundStyle(.white.opacity(0.45))
                 .lineLimit(1)

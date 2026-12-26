@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 /// Sinxron qo'shiq matni (LRCLIB). Sukut bo'yicha o'chiq: yoqilsa, qo'shiq nomi, ijrochisi va davomiyligi
-/// lrclib.net'ga yuboriladi - faqat matn ochiq turgan paytda.
+/// lrclib.net'ga yuboriladi - faqat matn ochiq turgan paytda (`.always` da har bir yangragan qo'shiq uchun).
 final class Lyrics: ObservableObject {
     struct Line: Equatable {
         let time: Double
@@ -10,6 +10,9 @@ final class Lyrics: ObservableObject {
     }
 
     enum State: Equatable { case loading, found([Line]), missing, failed }
+
+    /// Sozlamalardagi tanlov: o'chiq, faqat ochiq island'da, yoki yopiq island ostida ham.
+    enum Mode: Int, CaseIterable { case off, open, always }
 
     private struct Song: Hashable {
         let title: String
@@ -29,6 +32,7 @@ final class Lyrics: ObservableObject {
 
     static let shared = Lyrics()
     private static let enabledKey = "lyricsEnabled"
+    private static let lineKey = "lyricsLine"
     private static let openKey = "lyricsOpen"
     private static let api = "https://lrclib.net/api/"
     /// Qo'shiqdan qo'shiqqa tez o'tilganda har biriga so'rov ketmasin.
@@ -40,7 +44,9 @@ final class Lyrics: ObservableObject {
     private static let durations = 1.0...3600.0
 
     /// Sozlamalardagi ruxsat. O'chiq bo'lsa tugma ham ko'rinmaydi, so'rov ham ketmaydi.
-    @Published private(set) var enabled = UserDefaults.standard.bool(forKey: enabledKey)
+    @Published private(set) var mode: Mode = !UserDefaults.standard.bool(forKey: enabledKey) ? .off
+        : UserDefaults.standard.bool(forKey: lineKey) ? .always : .open
+    var enabled: Bool { mode != .off }
     /// Pleyerdagi tugma: matn ochiqmi.
     @Published private(set) var open = UserDefaults.standard.object(forKey: openKey) as? Bool ?? true
     @Published private(set) var state = State.loading
@@ -60,10 +66,13 @@ final class Lyrics: ObservableObject {
 
     private init() {}
 
-    func setEnabled(_ value: Bool) {
-        enabled = value
-        UserDefaults.standard.set(value, forKey: Self.enabledKey)
+    func setMode(_ value: Mode) {
+        mode = value
+        UserDefaults.standard.set(value != .off, forKey: Self.enabledKey)
+        UserDefaults.standard.set(value == .always, forKey: Self.lineKey)
     }
+
+    var hasLines: Bool { if case .found = state { return true } else { return false } }
 
     func toggleOpen() {
         open.toggle()
@@ -72,7 +81,7 @@ final class Lyrics: ObservableObject {
 
     /// Dizaynni tekshirish rasmlari uchun namunaviy matn. Sozlamalarga yozilmaydi.
     func showDemo(enabled: Bool) {
-        self.enabled = enabled
+        mode = enabled ? .always : .off
         state = .found([Line(time: 80, text: "Yulduzlar ostida yurdik tong otguncha, shahar chiroqlari bizga yo'l ko'rsatdi"),
                         Line(time: 90, text: "Radio past ovozda kuylardi")])
     }
@@ -235,13 +244,75 @@ final class Lyrics: ObservableObject {
     }
 }
 
+extension Lyrics {
+    /// Bir harfga shuncha vaqt: qatordan keyingi uzoq cholg'uda ikkinchi bo'lak kechikib chiqmasin.
+    private static let secondsPerCharacter = 0.1
+
+    /// Yopiq island ostiga sig'maydigan qatorlarni so'z chegarasidan bo'laklarga ajratadi. Bo'lak vaqti
+    /// qatorning kuylanish vaqtidan uzunligiga qarab olinadi. Yugurma satr emas: u doim chizib turishni talab qilardi.
+    static func split(_ lines: [Line], fits: (String) -> Bool) -> [Line] {
+        lines.enumerated().flatMap { index, line -> [Line] in
+            guard !fits(line.text) else { return [line] }
+            var parts: [String] = []
+            for word in line.text.split(separator: " ") {
+                if let last = parts.last, fits(last + " " + word) {
+                    parts[parts.count - 1] = last + " " + word
+                } else {
+                    parts.append(String(word))
+                }
+            }
+            let next = index + 1 < lines.count ? lines[index + 1].time : .infinity
+            let sung = min(next - line.time, Double(line.text.count) * secondsPerCharacter)
+            var before = 0
+            return parts.map { part in
+                defer { before += part.count + 1 }
+                return Line(time: line.time + sung * Double(before) / Double(line.text.count), text: part)
+            }
+        }
+    }
+}
+
+/// Yopiq island ostidagi bitta qator. Ekran faqat qator almashganda yangilanadi: vaqtlari oldindan ma'lum.
+struct LyricsLine: View {
+    @ObservedObject var player: Player
+    let width: CGFloat
+    @ObservedObject private var lyrics = Lyrics.shared
+    private static let font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+
+    var body: some View {
+        if case .found(let all) = lyrics.state {
+            let lines = Lyrics.split(all) {
+                ($0 as NSString).size(withAttributes: [.font: Self.font]).width <= width
+            }
+            let now = Date()
+            let position = player.position(at: now) + LyricsSection.lead
+            let changes = lines.filter { $0.time > position }.map { now.addingTimeInterval($0.time - position) }
+            TimelineView(.explicit([now] + changes)) { ctx in
+                // 0.01: aynan almashish lahzasida yaxlitlash xatosi eski qatorni qoldirmasin.
+                let position = player.position(at: ctx.date) + LyricsSection.lead + 0.01
+                let index = lines.lastIndex { $0.time <= position } ?? -1
+                Text(LyricsSection.text(lines, index))
+                    .font(Font(Self.font))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .id(index)
+                    .transition(.opacity)
+                    .frame(width: width, height: Island.lyricsLine)
+                    .animation(.easeOut(duration: 0.2), value: index)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
 /// Pleyer ostidagi matn: hozirgi qator (uzuni ikki qatorga bo'linadi) va keyingisi.
 /// Balandligi doim Island.lyricsHeight: qator almashganda island o'lchami o'zgarmaydi.
 struct LyricsSection: View {
     @ObservedObject var player: Player
     @ObservedObject private var lyrics = Lyrics.shared
     /// Ko'z qatorni kuylanishidan sal oldin o'qib ulgursin.
-    private static let lead = 0.2
+    static let lead = 0.2
 
     var body: some View {
         Group {
@@ -254,13 +325,13 @@ struct LyricsSection: View {
                     let position = player.position(at: ctx.date) + Self.lead
                     let index = lines.lastIndex { $0.time <= position } ?? -1
                     VStack(spacing: 4) {
-                        Text(text(lines, index))
+                        Text(Self.text(lines, index))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(2)
                             .minimumScaleFactor(0.8)
                         if index + 1 < lines.count {
-                            Text(text(lines, index + 1))
+                            Text(Self.text(lines, index + 1))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.white.opacity(0.45))
                                 .lineLimit(1)
@@ -279,7 +350,7 @@ struct LyricsSection: View {
     }
 
     /// Birinchi qatorgacha va cholg'u joylarida nota belgisi turadi.
-    private func text(_ lines: [Lyrics.Line], _ index: Int) -> String {
+    static func text(_ lines: [Lyrics.Line], _ index: Int) -> String {
         guard lines.indices.contains(index), !lines[index].text.isEmpty else { return "♪" }
         return lines[index].text
     }

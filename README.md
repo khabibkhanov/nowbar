@@ -23,12 +23,12 @@
 
 - Lives around the notch: album art and a live equalizer when collapsed, full controls when you hover.
 - Works with any app that reports "Now Playing" to macOS.
-- Synced lyrics under the player, from [LRCLIB](https://lrclib.net). Off by default.
+- Synced lyrics under the player, and a line under the closed notch if you like, from [LRCLIB](https://lrclib.net). Off by default.
 - Focus timer, keep-awake switch and battery notices. Off by default.
 - Accent color follows the album art, or the player's own color (Spotify green, YouTube red, ...).
 - Starts at login, appears only while something is playing, a timer is running or there is a battery notice.
 - Updates itself in the background (Sparkle, EdDSA-signed).
-- Sends nothing on its own. The only network traffic is the update check, feedback you choose to send, and lyrics if you turn them on: LRCLIB then gets the title, artist and length of a song while its lyrics are open.
+- Sends nothing on its own. The only network traffic is the update check, feedback you choose to send, and lyrics if you turn them on: LRCLIB then gets the title, artist and length of a song while its lyrics are open, or of every song if you keep the line under the notch.
 
 Requires macOS 14 or later, Apple Silicon or Intel.
 

@@ -206,6 +206,7 @@ final class Player: ObservableObject {
         }
         elapsed = newElapsed
         elapsedAt = newElapsedAt
+        objectWillChange.send() // yopiq island'dagi matn qatori keyingi qator vaqtini shundan hisoblaydi
     }
 
     private static func seconds(_ micros: Any?) -> Double? { (micros as? Double).map { $0 / 1_000_000 } }
@@ -412,6 +413,8 @@ final class Island: ObservableObject {
     static let lyricsGap: CGFloat = 8
     static let lyricsHeight: CGFloat = 54
     static let lyricsBody = lyricsGap + lyricsHeight
+    /// Yopiq island ostidagi bitta matn qatori.
+    static let lyricsLine: CGFloat = 20
     // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), matn izohi, 10, amallar.
     static let settingsRows: CGFloat = 7
     static let settingsNote: CGFloat = 14
@@ -434,6 +437,8 @@ final class Island: ObservableObject {
     @Published var page = Page.player
     /// Pleyer ostida qo'shiq matni ochiq (AppDelegate boshqaradi: faqat hover'da, qisqa ochilishlarda emas).
     @Published var showsLyrics = false
+    /// Yopiq island ostida hozirgi matn qatori turadi (AppDelegate boshqaradi).
+    @Published var showsLyricsLine = false
     @Published var notch = CGSize(width: 190, height: 32)
     /// Chiqish qurilmasi menyusi ochiq: kursor island'dan chiqsa ham yopilmasin.
     @Published var holding = false
@@ -466,7 +471,8 @@ final class Island: ObservableObject {
     var showFeedback: () -> Void = {}
 
     var collapsedSize: CGSize {
-        CGSize(width: notch.width + 2 * (Self.wing + Self.ear), height: notch.height)
+        CGSize(width: notch.width + 2 * (Self.wing + Self.ear),
+               height: notch.height + (showsLyricsLine ? Self.lyricsLine : 0))
     }
 
     var expandedSize: CGSize {
@@ -482,6 +488,9 @@ final class Island: ObservableObject {
     }
 
     var currentSize: CGSize { expanded ? expandedSize : collapsedSize }
+    /// Kursor shu joyda bo'lsa island ochiladi (yoki ochiq qoladi). Matn qatori kirmaydi: u ilova oynasi ustida
+    /// turadi, ostidagi tablarga borayotgan kursor island'ni ochib yubormasin.
+    var hoverSize: CGSize { expanded ? expandedSize : CGSize(width: collapsedSize.width, height: notch.height) }
 
     /// Muqova va nom qatorining markazi (kengaygan holat).
     var rowCenterY: CGFloat { notch.height + Self.topGap + Self.coverBig / 2 }
@@ -748,6 +757,11 @@ struct IslandView: View {
                 let showRing = island.timerActive && !island.expanded
                 equalizer(in: size).opacity(showArt && !showRing ? 1 : 0)
                 if showRing { timerWings(hasCover: showArt).transition(.opacity) }
+                if island.showsLyricsLine, !island.expanded {
+                    LyricsLine(player: player, width: size.width - 2 * (Island.ear + Island.collapsedRadius))
+                        .position(x: size.width / 2, y: island.notch.height + Island.lyricsLine / 2 - 2)
+                        .transition(Self.contentTransition)
+                }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipShape(shape)
@@ -760,6 +774,7 @@ struct IslandView: View {
         .animation(Self.morph, value: island.page)
         .animation(Self.morph, value: island.hasTrack)
         .animation(Self.morph, value: island.showsLyrics)
+        .animation(Self.morph, value: island.showsLyricsLine)
         .animation(Self.morph, value: island.timerActive)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: island.visible)
         .animation(.easeInOut(duration: 0.4), value: player.accent)
@@ -1265,7 +1280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.displayChanged($0) }
             .store(in: &subscriptions)
-        Lyrics.shared.$enabled.combineLatest(Lyrics.shared.$open)
+        Lyrics.shared.$mode.combineLatest(Lyrics.shared.$open, Lyrics.shared.$state.removeDuplicates())
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.syncLyrics() }
             .store(in: &subscriptions)
@@ -1351,6 +1366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard hidden != hiddenInFullScreen else { return }
         hiddenInFullScreen = hidden
         panel.animator().alphaValue = hidden ? 0 : 1
+        syncLyrics() // ko'rinmaydigan qator uchun so'rov ketmasin
         trackMouse() // yashirin panel sichqonchani ushlab qolmasin
     }
 
@@ -1443,15 +1459,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Matn faqat kursor island ustida turganda ochiladi va shundagina so'raladi. Qo'shiq almashganda yoki ovoz
-    /// o'zgarganda island bir zum ochilsa, ixcham holda qoladi.
+    /// o'zgarganda island bir zum ochilsa, ixcham holda qoladi. Yopiq island ostidagi qator yoqilgan bo'lsa,
+    /// matn har bir yangragan qo'shiq uchun so'raladi, qator esa matn topilgandagina chiqadi.
     private func syncLyrics() {
         let lyrics = Lyrics.shared
+        let ready = island.page == .player && island.hasTrack && lyrics.enabled
+        let supported = Lyrics.supports(player.display)
         // Yangi qo'shiqning ijrochisi yoki davomiyligi kechikib kelishi mumkin: ochiq turgan matn joyi shu zahoti
         // yig'ilsa, kursor island'dan tashqarida qolib, island yopilib ketardi.
-        let show = hovering && island.page == .player && island.hasTrack && lyrics.enabled && lyrics.open
-            && (Lyrics.supports(player.display) || island.showsLyrics)
+        let show = ready && hovering && lyrics.open && (supported || island.showsLyrics)
+        let line = ready && supported && lyrics.mode == .always && player.display.isPlaying && !hiddenInFullScreen
+        if show || line { lyrics.load(player.display) } else { lyrics.cancel() }
         if island.showsLyrics != show { island.showsLyrics = show }
-        if show { lyrics.load(player.display) } else { lyrics.cancel() }
+        let showLine = line && lyrics.hasLines
+        if island.showsLyricsLine != showLine { island.showsLyricsLine = showLine }
     }
 
     private func setExpanded(_ value: Bool) {
@@ -1582,7 +1603,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func trackMouse() {
-        let size = island.currentSize
+        let size = island.hoverSize
         var rect = NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
                           width: size.width, height: size.height + 1)
         if island.expanded { rect = rect.insetBy(dx: -6, dy: -6) }

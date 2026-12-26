@@ -20,6 +20,7 @@ enum AssetRenderer {
             ("lyrics", true, true, .player, true, false),
             ("settings", true, true, .settings, false, false),
             ("idle", true, false, .player, false, false),
+            ("lyrics-line", false, true, .player, true, false),
             ("timer", true, true, .timer, false, true),
             ("timer-collapsed", false, true, .player, false, true),
             ("timer-only", false, false, .player, false, true),
@@ -32,6 +33,7 @@ enum AssetRenderer {
             island.visible = true
             island.expanded = state.expanded
             island.showsLyrics = state.lyrics
+            island.showsLyricsLine = state.lyrics
             Lyrics.shared.showDemo(enabled: state.lyrics)
             FocusTimer.shared.showDemo(running: state.timer)
             island.timerActive = state.timer

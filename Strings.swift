@@ -79,6 +79,14 @@ enum L {
     static var color: String { t("Rang", "Цвет", "Color") }
     static var albumColor: String { t("Albomga mos", "Из обложки", "Album art") }
     static var appColor: String { t("Ilova rangi", "Цвет плеера", "Player app") }
+    static var lyricsOff: String { t("O'chiq", "Выкл", "Off") }
+    static var lyricsOpen: String { t("Ochganda", "В окне", "When open") }
+    static var lyricsAlways: String { t("Doim", "Всегда", "Always") }
+    static var lyricsAlwaysNote: String {
+        t("Har qo'shiq nomi, ijrochisi, davomiyligi onlayn xizmatga ketadi",
+          "Название, артист и длина каждой песни уходят в онлайн-сервис",
+          "Sends title, artist and length of every song to an online service")
+    }
     static var lyricsNote: String {
         t("Nomi, ijrochisi va davomiyligi onlayn matn xizmatiga yuboriladi",
           "Название, артист и длительность уходят в онлайн-сервис текстов",
