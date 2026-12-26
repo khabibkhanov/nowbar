@@ -58,6 +58,7 @@ cp vendor/mediaremote-adapter.pl "$APP/Contents/Resources/"
 # Litsenziyalar binar bilan birga tarqatilishi shart (MIT, BSD-3).
 cp LICENSE THIRD_PARTY_NOTICES.md "$APP/Contents/Resources/"
 # Ikonka scripts/render-assets.sh bilan yaratiladi (birinchi marta bo'lmasligi mumkin).
+cp assets/taps-icon.png "$APP/Contents/Resources/"
 [ -f assets/AppIcon.icns ] && cp assets/AppIcon.icns "$APP/Contents/Resources/"
 
 for ARCH in arm64 x86_64; do

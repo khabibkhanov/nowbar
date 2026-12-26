@@ -200,6 +200,8 @@ struct SettingsWindow: View {
         .scrollContentBackground(.hidden)
     }
 
+    private static let donation = URL(string: "https://taps.so/insmooniac")!
+
     private var about: some View {
         Form {
             Section {
@@ -217,6 +219,18 @@ struct SettingsWindow: View {
             Section {
                 LabeledContent(L.feedback) { Button(L.write) { island.showFeedback() } }
                 LabeledContent(L.guide) { Button(L.open) { island.showGuide() } }
+            }
+            Section {
+                LabeledContent {
+                    Button(L.open) { NSWorkspace.shared.open(Self.donation) }
+                } label: {
+                    HStack(spacing: 10) {
+                        if let icon = NSImage(named: "taps-icon") {
+                            Image(nsImage: icon).resizable().interpolation(.high).frame(width: 24, height: 24).clipShape(Circle())
+                        }
+                        Text(L.donate)
+                    }
+                }
             }
             Section {
                 LabeledContent(L.quitNote) { Button(L.quit) { NSApp.terminate(nil) } }
@@ -399,6 +413,7 @@ extension L {
     static var checkUpdates: String { t("Yangilanishni tekshirish", "Проверить обновления", "Check for updates") }
     static var write: String { t("Yozish", "Написать", "Write") }
     static var open: String { t("Ochish", "Открыть", "Open") }
+    static var donate: String { t("NowBar'ni qo'llab-quvvatlash", "Поддержать NowBar", "Support NowBar") }
     static var quitNote: String { t("NowBar'ni to'xtatish", "Завершить NowBar", "Quit NowBar") }
     /// Til nomi doim o'z tilida: boshqa tilni bilmagan odam ham topsin.
     static func name(of choice: Language.Choice) -> String {
