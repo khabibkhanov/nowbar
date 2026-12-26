@@ -2,7 +2,7 @@
 
 ## 1.9.0
 
-- Synced lyrics under the player: the current line and the next one. Turn them on in settings, then show or hide them with the button next to the volume. Lyrics come from LRCLIB, which gets the title, artist and length of a song only while its lyrics are open. Off by default.
+- Synced lyrics under the player: the current line and the next one. Turn them on in settings, then show or hide them with the button next to the volume. Lyrics come from an online lyrics service, which gets the title, artist and length of a song only while its lyrics are open. Off by default.
 - The playback position is now exact to a fraction of a second (it could be up to a second ahead).
 
 ## 1.8.0

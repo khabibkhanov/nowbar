@@ -63,9 +63,9 @@ enum L {
     static var albumColor: String { t("Albomga mos", "Из обложки", "Album art") }
     static var appColor: String { t("Ilova rangi", "Цвет плеера", "Player app") }
     static var lyricsNote: String {
-        t("Nomi, ijrochisi va davomiyligi lrclib.net'ga yuboriladi",
-          "Название, артист и длительность уходят на lrclib.net",
-          "Sends the title, artist and length to lrclib.net")
+        t("Nomi, ijrochisi va davomiyligi onlayn matn xizmatiga yuboriladi",
+          "Название, артист и длительность уходят в онлайн-сервис текстов",
+          "Sends the title, artist and length to an online lyrics service")
     }
     static var launchAtLogin: String {
         t("Kompyuter yonganda ishga tushsin", "Запускать при включении", "Start at login")

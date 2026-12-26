@@ -50,7 +50,13 @@ final class Lyrics: ObservableObject {
     /// Topilmagan qo'shiq bo'sh ro'yxat bo'lib saqlanadi: qayta so'ralmaydi.
     private var cache: [Song: [Line]] = [:]
     private var retryAt = Date.distantPast
-    private let session = URLSession(configuration: .ephemeral)
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        // LRCLIB ilovalardan nomi va havolasini yozishni so'raydi.
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        config.httpAdditionalHeaders = ["User-Agent": "NowBar/\(version) (https://nowbar.renth.uz)"]
+        return URLSession(configuration: config)
+    }()
 
     private init() {}
 
