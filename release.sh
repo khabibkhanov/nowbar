@@ -38,6 +38,11 @@ vendor/sparkle/bin/generate_appcast --account nowbar --embed-release-notes \
 
 sed -i '' -E -e "s|<span id=\"version\">[^<]*</span>|<span id=\"version\">$VERSION</span>|" \
     -e "s|\"softwareVersion\": \"[^\"]*\"|\"softwareVersion\": \"$VERSION\"|" site/index.html
+# GitHub raqamlarining zaxirasi: sahifada stats.js ularni jonli yangilaydi, GitHub javob bermasa shular qoladi.
+STARS=$(gh api "repos/$REPO" --jq .stargazers_count)
+DOWNLOADS=$(gh api "repos/$REPO/releases?per_page=100" --jq '[.[].assets[] | select(.name | endswith(".dmg")) | .download_count] | add // 0')
+sed -i '' -E -e "s|<b id=\"stars\">[^<]*</b>|<b id=\"stars\">$STARS</b>|" \
+    -e "s|<b id=\"downloads\">[^<]*</b>|<b id=\"downloads\">$DOWNLOADS</b>|" site/index.html
 sed -i '' -E "s|<lastmod>[^<]*</lastmod>|<lastmod>$(date +%Y-%m-%d)</lastmod>|" site/sitemap.xml
 python3 scripts/build-i18n.py >/dev/null # ruscha va inglizcha sahifalar (versiya bilan birga)
 

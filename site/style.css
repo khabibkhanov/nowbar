@@ -28,6 +28,16 @@ nav a:hover { color: var(--text); }
 .meta a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .meta a:hover { color: var(--text); }
 
+/* GitHub: belgi, yulduzlar va yuklab olishlar soni */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gh { display: inline-flex; align-items: center; }
+.gh svg, .repo svg { width: 16px; height: 16px; flex: none; }
+.repo { display: inline-flex; align-items: center; gap: 16px; padding: 8px 14px; border-radius: 999px; background: rgba(255, 255, 255, .08); font-size: 14px; line-height: 1; text-decoration: none; transition: background .15s; }
+.repo:hover { background: rgba(255, 255, 255, .16); }
+.repo:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.repo > span { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.repo b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
 /* Hero */
 .hero { position: relative; text-align: center; padding: 88px 0 40px; }
 .hero::before { content: ""; position: absolute; inset: -200px -50% auto; height: 700px; background: radial-gradient(50% 50% at 50% 50%, rgba(250, 92, 115, .22), transparent 70%); z-index: -1; }
@@ -108,56 +118,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
   .hero { padding-top: 56px; }
 }
 
-/* ---------- Jonli island (hero) - ilovadagi dizaynning HTML nusxasi ---------- */
-.screen { position: relative; max-width: 880px; height: 290px; margin: 0 auto 8px; border-radius: 20px; overflow: hidden; border: 1px solid var(--line);
-  background: radial-gradient(120% 140% at 15% 100%, #5a4a9e 0%, #2a2350 45%, #121024 100%); box-shadow: 0 40px 120px rgba(0,0,0,.55); }
-.menubar { height: 32px; background: rgba(0,0,0,.82); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 13px; color: rgba(255,255,255,.85); }
-.menubar .l { display: flex; gap: 18px; } .menubar .l b { font-weight: 700; }
-.menubar .r { display: flex; gap: 14px; font-variant-numeric: tabular-nums; }
-
-.isl { --acc: #ffb36b; --ease: cubic-bezier(.32, 1.2, .5, 1); --t: .55s;
-  position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 258px; height: 32px; background: #000;
-  border-radius: 0 0 12px 12px; transition: width var(--t) var(--ease), height var(--t) var(--ease), border-radius var(--t) var(--ease), box-shadow var(--t); }
-/* Notch "quloqlari": tepa burchaklar ichkariga egiladi */
-.isl::before, .isl::after { content: ""; position: absolute; top: 0; width: 8px; height: 8px; }
-.isl::before { left: -8px; background: radial-gradient(circle at 0 100%, transparent 7.5px, #000 8px); }
-.isl::after { right: -8px; background: radial-gradient(circle at 100% 100%, transparent 7.5px, #000 8px); }
-.isl.open { width: 360px; height: 160px; border-radius: 0 0 26px 26px; box-shadow: 0 20px 50px rgba(0,0,0,.55); }
-.isl .clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
-.isl .glow { position: absolute; inset: 0; opacity: 0; transition: opacity .5s, background .6s;
-  background: radial-gradient(90% 120% at 10% 100%, var(--c1) 0%, transparent 65%), radial-gradient(80% 100% at 90% 100%, var(--c2) 0%, transparent 60%); }
-.isl .glow::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#000 21%, rgba(0,0,0,.55) 45%, rgba(0,0,0,.3)); }
-.isl.open .glow { opacity: .55; }
-
-.isl .cover { position: absolute; left: 13px; top: 7px; width: 18px; height: 18px; border-radius: 5px; overflow: hidden;
-  transition: all var(--t) var(--ease); background: linear-gradient(160deg, var(--c1), var(--c2)); }
-.isl .cover::before { content: ""; position: absolute; width: 34%; height: 34%; left: 33%; top: 26%; border-radius: 50%; background: rgba(255,255,255,.9); }
-.isl .cover::after { content: ""; position: absolute; left: -20%; right: -20%; bottom: -30%; height: 65%; border-radius: 50% 50% 0 0; background: rgba(40,8,30,.75); }
-.isl.open .cover { left: 16px; top: 40px; width: 48px; height: 48px; border-radius: 10px; box-shadow: 0 0 20px color-mix(in srgb, var(--acc) 40%, transparent); }
-
-.isl .eq { position: absolute; right: 13px; top: 9px; height: 14px; display: flex; gap: 2.5px; align-items: center; transition: all var(--t) var(--ease); }
-.isl.open .eq { right: 16px; top: 54px; height: 20px; }
-.isl .eq i { width: 3px; height: 100%; border-radius: 2px; background: linear-gradient(var(--acc), color-mix(in srgb, var(--acc) 55%, transparent)); animation: eq .5s ease-in-out infinite alternate; transition: background .6s; }
-.isl .eq i:nth-child(2) { animation-duration: .62s; } .isl .eq i:nth-child(3) { animation-duration: .4s; } .isl .eq i:nth-child(4) { animation-duration: .55s; }
-
-.isl .body { position: absolute; inset: 0; opacity: 0; transition: opacity .1s; pointer-events: none; }
-.isl.open .body { opacity: 1; transition: opacity .25s .15s; }
-.isl .meta { position: absolute; left: 76px; top: 46px; right: 48px; text-align: left; transition: opacity .25s, transform .25s; }
-.isl .meta.swap { opacity: 0; transform: translateY(4px); }
-.isl .meta b { display: block; font-size: 13px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.isl .meta span { font-size: 11.5px; color: rgba(255,255,255,.6); }
-.isl .prog { position: absolute; left: 16px; right: 16px; top: 100px; height: 12px; display: flex; align-items: center; gap: 10px; font: 500 10px -apple-system, sans-serif; color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums; }
-.isl .bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
-.isl .bar div { height: 100%; width: 30%; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--acc) 55%, transparent), var(--acc)); transition: background .6s; }
-.isl .ctrl { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 26px; display: flex; align-items: center; justify-content: space-between; }
-.isl .ctrl .mid { display: flex; gap: 30px; align-items: center; }
-.isl .ctrl svg { fill: #fff; display: block; }
-.isl .ctrl .gear { width: 26px; height: 26px; border-radius: 50%; background: rgba(255,255,255,.1); display: grid; place-items: center; }
-.isl .ctrl .gear svg { fill: rgba(255,255,255,.55); }
-
 .hero-copy { padding-top: 44px; }
-@media (max-width: 520px) { .isl.open { width: 92%; } .screen { height: 250px; } }
-@media (prefers-reduced-motion: reduce) { .isl, .isl * { transition: none !important; animation: none !important; } }
 
 /* Til tanlash (header) va Homebrew qatori */
 .langs { display: inline-flex; gap: 2px; margin-left: 10px; padding: 2px; border-radius: 999px; background: rgba(255,255,255,.06); }
