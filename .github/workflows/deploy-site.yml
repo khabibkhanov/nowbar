@@ -1,0 +1,55 @@
+# main'da sayt o'zgarsa, uni o'zi chiqaradi (nowbar.renth.uz). Qo'lda ham bo'ladi: Actions -> Deploy site -> Run workflow.
+# Ilova relizi avvalgidek release.sh orqali. Kerakli secret: CLOUDFLARE_API_TOKEN.
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, worker/**, wrangler.jsonc, .github/workflows/deploy-site.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: deploy-site
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SITE: https://nowbar.renth.uz
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Feed matches VERSION
+        run: grep -qF "<sparkle:shortVersionString>$(cat VERSION)<" site/appcast.xml
+
+      # release.sh avval push qiladi, zip'ni keyin yuklaydi: appcast hali yo'q zip'ga ishora qilib chiqmasin.
+      - name: Wait for the release zip
+        run: |
+          url=$(grep -o '<enclosure url="[^"]*"' site/appcast.xml | cut -d'"' -f2)
+          curl -fsSIL --retry 20 --retry-delay 30 --retry-all-errors -o /dev/null "$url"
+
+      - name: Live site before
+        run: |
+          curl -s "$SITE/appcast.xml" | grep -o 'shortVersionString>[^<]*' || true
+          curl -sIL -o /dev/null -w 'DMG %{http_code}\n' "$SITE/download/NowBar.dmg" || true
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx -y wrangler@4 deployments list
+          npx -y wrangler@4 deploy
+
+      - name: Live site after
+        run: |
+          sleep 15
+          for path in / /ru/ /en/ /en/compare/ /yuklab /sitemap.xml /download/NowBar.dmg; do
+            echo "$path"
+            curl -fsSL --retry 3 --retry-all-errors -o /dev/null "$SITE$path"
+          done
+          curl -fsS "$SITE/appcast.xml" | diff - site/appcast.xml
+          curl -fsS "$SITE/en/" | grep -qF 'href="/en/compare/"'
