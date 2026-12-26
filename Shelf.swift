@@ -387,8 +387,10 @@ final class ShelfDrag: NSObject, NSDraggingSource {
         case .incoming where !isPressed:
             let released = releasedAt ?? Date()
             releasedAt = released
-            // Island tashqarisida qo'yib yuborilgan bo'lsa kutadigan narsa yo'q.
-            if !shelf.targeted || Date().timeIntervalSince(released) > Self.dropDelay { return finish() }
+            // Island tashqarisida qo'yib yuborilgan bo'lsa kutadigan narsa yo'q. Joyiga qaraladi, `targeted`ga emas:
+            // tez tashlanganda sudrash xabari hali kelmagan bo'lishi mumkin.
+            let isOver = catcher.isVisible && catcher.frame.contains(NSEvent.mouseLocation)
+            if !isOver || Date().timeIntervalSince(released) > Self.dropDelay { return finish() }
         case .incoming, .outgoing: break
         }
         Modules.shared.pointer.send()
