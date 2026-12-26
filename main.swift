@@ -425,12 +425,11 @@ final class Island: ObservableObject {
         + 10 + control + bottomGap
     static let idleTile: CGFloat = 32
     static let idleBody = topGap + idleTile + bottomGap
-    // Bosh sahifa: soat qatori, keyin har bir faol narsa (yoki "hech narsa") uchun homeGap va qator.
-    static let homeClock: CGFloat = 40
+    // Bosh sahifa: har bir faol narsa (yoki "hech narsa") uchun qator, orasi homeGap.
     static let homeGap: CGFloat = 8
     static let homeRow: CGFloat = 42
     static func homeBody(rows: Int) -> CGFloat {
-        topGap + homeClock + CGFloat(max(rows, 1)) * (homeGap + homeRow) + bottomGap
+        topGap + CGFloat(max(rows, 1)) * (homeGap + homeRow) - homeGap + bottomGap
     }
     /// Bosh sahifaga sig'adigan qatorlar: qolganlari o'z sahifasida ko'rinadi.
     static let homeRows = 4

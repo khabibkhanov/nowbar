@@ -60,7 +60,8 @@ struct PageStrip: View {
     }
 }
 
-/// Bosh sahifa: vaqt, sana, batareya va hozir faol bo'lgan hamma narsa. Qator bosilsa o'z sahifasi ochiladi.
+/// Bosh sahifa: hozir faol bo'lgan hamma narsa. Qator bosilsa o'z sahifasi ochiladi. Soat, sana va batareya foizi yo'q:
+/// ularni Mac'ning menyu satri ko'rsatib turibdi.
 /// Balandligi Island.homeBody formulasiga 1:1 mos.
 struct HomePage: View {
     @ObservedObject var player: Player
@@ -68,8 +69,8 @@ struct HomePage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: island.notch.height + Island.topGap)
-            clock.frame(height: Island.homeClock)
+            // Har bir qator oldida homeGap bor, birinchisiniki topGap hisobidan.
+            Color.clear.frame(height: island.notch.height + Island.topGap - Island.homeGap)
             // Tartibi Island.opening bilan bir xil: avval modullar (muhimligi bo'yicha), keyin musiqa.
             ForEach(island.modules.active.prefix(Island.homeRows - (island.hasTrack ? 1 : 0)), id: \.module.id) { item in
                 gap
@@ -87,29 +88,6 @@ struct HomePage: View {
     }
 
     private var gap: some View { Color.clear.frame(height: Island.homeGap) }
-
-    private var clock: some View {
-        TimelineView(.everyMinute) { ctx in
-            HStack(spacing: 10) {
-                Text(ctx.date, format: .dateTime.hour().minute())
-                    .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-                Text(L.day(ctx.date))
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
-                Spacer()
-                if let battery = Battery.read() {
-                    HStack(spacing: 4) {
-                        Text("\(battery.percent)%").monospacedDigit()
-                        Image(systemName: battery.symbol)
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(battery.pluggedIn ? .green : battery.percent <= 20 ? .red : .white.opacity(0.6))
-                }
-            }
-            .lineLimit(1)
-        }
-    }
 
     private var music: some View {
         let t = player.display
