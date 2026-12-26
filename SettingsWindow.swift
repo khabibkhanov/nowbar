@@ -152,6 +152,14 @@ struct SettingsWindow: View {
                 Toggle(L.hideInFullScreen, isOn: $island.hideInFullScreen)
             }
             Section {
+                Picker(selection: $island.display) {
+                    ForEach(DisplayChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                } label: {
+                    Text(L.display)
+                    Text(L.displayNote)
+                }
+            }
+            Section {
                 Picker(L.language, selection: $language.choice) {
                     ForEach(Language.Choice.allCases, id: \.self) { Text(L.name(of: $0)).tag($0) }
                 }

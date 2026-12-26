@@ -46,6 +46,34 @@ enum AssetRenderer {
             save(shot, scale: 2, to: dir.appendingPathComponent("island-\(state.name).png"))
         }
 
+        // Notch'siz ekran (dizaynni tekshirish uchun): kapsula va karta.
+        let floating: [(name: String, expanded: Bool, hasTrack: Bool, page: Island.Page, lyrics: Bool, timer: Bool)] = [
+            ("collapsed", false, true, .player, false, false),
+            ("lyrics-line", false, true, .player, true, false),
+            ("timer-collapsed", false, true, .player, false, true),
+            ("timer-only", false, false, .player, false, true),
+            ("expanded", true, true, .player, false, false),
+            ("home", true, true, .home, false, true),
+            ("settings", true, true, .settings, false, false),
+            ("idle", true, false, .player, false, false),
+            ("notice", true, true, .notice, false, false),
+        ]
+        for state in floating {
+            let island = Island()
+            island.fit(Display(id: 0, frame: .zero))
+            island.hasTrack = state.hasTrack
+            island.page = state.page
+            island.visible = true
+            island.expanded = state.expanded
+            island.showsLyricsLine = state.lyrics
+            island.notice = Notice(symbol: "bolt.fill", tint: .green, title: L.charging, text: "92%")
+            Lyrics.shared.showDemo(enabled: state.lyrics)
+            FocusTimer.shared.showDemo(running: state.timer)
+            save(DemoStage(player: player, island: island, animated: false)
+                    .frame(width: 560, height: state.expanded ? island.expandedSize.height + 70 : 120),
+                 scale: 2, to: dir.appendingPathComponent("floating-\(state.name).png"))
+        }
+
         // Har bir modul sahifasi: module-<id>.png.
         for module in Modules.shared.all where module.pageHeight != nil {
             module.showDemo()

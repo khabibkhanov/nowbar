@@ -418,6 +418,16 @@ final class Island: ObservableObject {
     static let lyricsBody = lyricsGap + lyricsHeight
     /// Yopiq island ostidagi bitta matn qatori.
     static let lyricsLine: CGFloat = 20
+    // Notch'siz ekran: yopiq holatda menyu satri ichida ixcham kapsula, ochiq holatda ekran chetidan uzilgan karta.
+    /// Muqova va o'ng qanot orasi (notch o'rnida).
+    static let floatingGap: CGFloat = 4
+    /// Kartaning sahifa belgilari turadigan tepa qatori.
+    static let floatingStrip: CGFloat = 30
+    static let floatingTop: CGFloat = 6
+    /// Kapsula ostidagi matn qatori kapsulaning o'ziga sig'maydi: u menyu satri ostida alohida turadi.
+    static let floatingLyrics: CGFloat = 240
+    /// Ko'rinmay turgan island'ni ochish uchun kursor ekran chetiga tegishi kerak: menyularga borayotganda ochilmasin.
+    static let floatingEdge: CGFloat = 2
     // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), matn izohi, 10, amallar.
     static let settingsRows: CGFloat = 3
     static let settingsNote: CGFloat = 14
@@ -474,6 +484,9 @@ final class Island: ObservableObject {
     /// Yopiq island ostida hozirgi matn qatori turadi (AppDelegate boshqaradi).
     @Published var showsLyricsLine = false
     @Published var notch = CGSize(width: 190, height: 32)
+    /// Notch'siz ekranda menyu satri balandligi, nil - haqiqiy notch bor.
+    @Published var menuBar: CGFloat?
+    var floating: Bool { menuBar != nil }
     /// Chiqish qurilmasi menyusi ochiq: kursor island'dan chiqsa ham yopilmasin.
     @Published var holding = false
     /// Oshganda pleyer sahifasida progress o'rnida ovoz qatori ochiladi (scroll, klaviatura tugmalari).
@@ -487,6 +500,11 @@ final class Island: ObservableObject {
     /// To'liq ekrandagi ilova (film, o'yin, taqdimot) ustida island ko'rinmasin.
     @Published var hideInFullScreen = UserDefaults.standard.object(forKey: hideInFullScreenKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(hideInFullScreen, forKey: Self.hideInFullScreenKey) }
+    }
+    private static let displayKey = "display"
+    /// Island turadigan ekran.
+    @Published var display = UserDefaults.standard.string(forKey: displayKey).flatMap(DisplayChoice.init) ?? .automatic {
+        didSet { UserDefaults.standard.set(display.rawValue, forKey: Self.displayKey) }
     }
     /// `.notice` sahifasidagi xabar.
     @Published var notice: Notice?
@@ -508,9 +526,24 @@ final class Island: ObservableObject {
     var showFeedback: () -> Void = {}
     var showSettings: () -> Void = {}
 
+    /// Ekranga mos o'lchamlar: notch'ning o'zi yoki kapsula va karta.
+    func fit(_ display: Display) {
+        notch = display.notch ?? CGSize(width: Self.floatingGap, height: Self.floatingStrip)
+        menuBar = display.notch == nil ? display.menuBar : nil
+    }
+
+    /// Yopiq island'ning matn qatorisiz balandligi. Kapsula menyu satridan har tomonda 1 pt kichik.
+    var barHeight: CGFloat { menuBar.map { min(max($0 - 2, 20), 24) } ?? notch.height }
+    /// Ochiq island'da mazmundan yuqoridagi joy. Xabarda sahifa belgilari yo'q: notch bo'lmasa bo'sh qator qolmaydi.
+    var strip: CGFloat { floating && page == .notice ? Self.bottomGap - Self.topGap : notch.height }
+    /// Ekranning yuqori chetigacha bo'sh joy. Notch'li ekranda island chetga yopishgan.
+    var topInset: CGFloat { menuBar.map { expanded ? Self.floatingTop : max(($0 - barHeight) / 2, 1) } ?? 0 }
+    /// Kapsulada muqova va qanot biroz kichik.
+    var wingScale: CGFloat { floating ? (barHeight - 6) / Self.coverSmall : 1 }
+
     var collapsedSize: CGSize {
         CGSize(width: notch.width + 2 * (Self.wing + Self.ear),
-               height: notch.height + (showsLyricsLine ? Self.lyricsLine : 0))
+               height: barHeight + (showsLyricsLine && !floating ? Self.lyricsLine : 0))
     }
 
     var expandedSize: CGSize {
@@ -524,13 +557,17 @@ final class Island: ObservableObject {
         case .notice: body = Self.idleBody
         case .player: body = hasTrack ? player : Self.idleBody
         }
-        return CGSize(width: Self.expandedWidth, height: notch.height + body)
+        return CGSize(width: Self.expandedWidth, height: strip + body)
     }
 
     var currentSize: CGSize { expanded ? expandedSize : collapsedSize }
     /// Kursor shu joyda bo'lsa island ochiladi (yoki ochiq qoladi). Matn qatori kirmaydi: u ilova oynasi ustida
     /// turadi, ostidagi tablarga borayotgan kursor island'ni ochib yubormasin.
-    var hoverSize: CGSize { expanded ? expandedSize : CGSize(width: collapsedSize.width, height: notch.height) }
+    /// Balandlik ekranning yuqori chetidan hisoblanadi.
+    var hoverSize: CGSize {
+        if expanded { return CGSize(width: expandedSize.width, height: expandedSize.height + topInset) }
+        return CGSize(width: collapsedSize.width, height: menuBar.map { visible ? $0 : Self.floatingEdge } ?? notch.height)
+    }
 
     /// Muqova va nom qatorining markazi (kengaygan holat).
     var rowCenterY: CGFloat { notch.height + Self.topGap + Self.coverBig / 2 }
@@ -546,6 +583,8 @@ final class Island: ObservableObject {
 struct NotchShape: Shape {
     var ear: CGFloat
     var bottom: CGFloat
+    /// Notch'siz ekran: chetga yopishmagan, to'rttala burchagi bir xil. Eni quloqlarsiz, mazmun joyi o'zgarmaydi.
+    var floating = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(ear, bottom) }
@@ -553,6 +592,10 @@ struct NotchShape: Shape {
     }
 
     func path(in r: CGRect) -> Path {
+        if floating {
+            let r = r.insetBy(dx: ear, dy: 0), radius = min(bottom, r.width / 2, r.height / 2)
+            return Path(roundedRect: r, cornerRadius: max(radius, 0))
+        }
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.minY))
         p.addQuadCurve(to: CGPoint(x: r.minX + ear, y: r.minY + ear), control: CGPoint(x: r.minX + ear, y: r.minY))
@@ -765,13 +808,15 @@ struct IslandView: View {
 
     var body: some View {
         let size = island.currentSize
-        let shape = NotchShape(ear: Island.ear, bottom: island.expanded ? Island.expandedRadius : Island.collapsedRadius)
+        let shape = NotchShape(ear: Island.ear, bottom: island.expanded ? Island.expandedRadius : Island.collapsedRadius,
+                               floating: island.floating)
 
         ZStack(alignment: .topLeading) {
             shape
                 .fill(.black)
                 .overlay(background.clipShape(shape).opacity(island.expanded ? 1 : 0))
-                .overlay(shape.stroke(.white.opacity(island.expanded ? 0.08 : 0), lineWidth: 1))
+                // Kapsula qora menyu satrida ham ko'rinsin: notch'dagidan farqli, uning chegarasi bor.
+                .overlay(shape.stroke(.white.opacity(island.floating ? 0.14 : island.expanded ? 0.08 : 0), lineWidth: 1))
                 .shadow(color: .black.opacity(island.expanded ? 0.5 : 0), radius: 18, y: 10)
 
             ZStack(alignment: .topLeading) {
@@ -804,7 +849,7 @@ struct IslandView: View {
                 let active = island.expanded ? nil : island.modules.active.first
                 equalizer(in: size).opacity(showArt && active == nil ? 1 : 0)
                 if let active { wings(active, hasCover: showArt).transition(.opacity) }
-                if island.showsLyricsLine, !island.expanded {
+                if island.showsLyricsLine, !island.expanded, !island.floating {
                     LyricsLine(player: player, width: size.width - 2 * (Island.ear + Island.collapsedRadius))
                         .position(x: size.width / 2, y: island.notch.height + Island.lyricsLine / 2 - 2)
                         .transition(Self.contentTransition)
@@ -814,6 +859,10 @@ struct IslandView: View {
             .clipShape(shape)
         }
         .frame(width: size.width, height: size.height)
+        .overlay(alignment: .top) {
+            if island.floating, island.showsLyricsLine, !island.expanded { floatingLyrics.transition(Self.contentTransition) }
+        }
+        .padding(.top, island.topInset)
         .opacity(island.visible ? 1 : 0)
         .scaleEffect(island.visible ? 1 : 0.6, anchor: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -836,13 +885,22 @@ struct IslandView: View {
         }
     }
 
+    /// Notch'siz ekranda matn qatori: kapsuladan pastda, menyu satridan tashqarida.
+    private var floatingLyrics: some View {
+        LyricsLine(player: player, width: Island.floatingLyrics - 2 * Island.collapsedRadius)
+            .frame(width: Island.floatingLyrics)
+            .background(.black, in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.14), lineWidth: 1))
+            .offset(y: island.barHeight + 4)
+    }
+
     // Muqova ikkala holatda ham bitta element: joyi va o'lchami animatsiya bilan o'zgaradi.
     private func cover(in size: CGSize) -> some View {
         let big = island.expanded
-        let side = big ? Island.coverBig : Island.coverSmall
+        let side = big ? Island.coverBig : Island.coverSmall * island.wingScale
         let center = big
             ? CGPoint(x: Island.pad + Island.coverBig / 2, y: island.rowCenterY)
-            : CGPoint(x: Island.ear + Island.wing / 2, y: island.notch.height / 2) // yon qism o'rtasi
+            : CGPoint(x: Island.ear + Island.wing / 2, y: island.barHeight / 2) // yon qism o'rtasi
         return Cover(image: player.artwork, radius: big ? Island.coverRadius : 5)
             .frame(width: side, height: side)
             .shadow(color: player.accent.opacity(big ? 0.4 : 0), radius: 10)
@@ -852,10 +910,10 @@ struct IslandView: View {
 
     private func equalizer(in size: CGSize) -> some View {
         let big = island.expanded
-        let scale: CGFloat = big ? 1 : Island.eqSmallScale
+        let scale: CGFloat = big ? 1 : Island.eqSmallScale * island.wingScale
         let center = big
             ? CGPoint(x: size.width - Island.pad - Island.eqWidth / 2, y: island.rowCenterY)
-            : CGPoint(x: island.notchRightX + Island.wing / 2, y: island.notch.height / 2) // yon qism o'rtasi
+            : CGPoint(x: island.notchRightX + Island.wing / 2, y: island.barHeight / 2) // yon qism o'rtasi
         return Equalizer(playing: player.display.isPlaying, color: player.accent, height: 20)
             .frame(width: Island.eqWidth, height: 20)
             .scaleEffect(scale)
@@ -867,12 +925,13 @@ struct IslandView: View {
         ZStack {
             if !hasCover {
                 Image(systemName: active.module.symbol)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13 * island.wingScale, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.85))
-                    .position(x: Island.ear + Island.wing / 2, y: island.notch.height / 2)
+                    .position(x: Island.ear + Island.wing / 2, y: island.barHeight / 2)
             }
             active.activity.wing
-                .position(x: island.notchRightX + Island.wing / 2, y: island.notch.height / 2)
+                .scaleEffect(island.wingScale)
+                .position(x: island.notchRightX + Island.wing / 2, y: island.barHeight / 2)
         }
         .allowsHitTesting(false)
     }
@@ -893,7 +952,7 @@ struct IslandView: View {
         ZStack {
             PlayerBackdrop(player: player)
             // Notch balandligigacha to'liq qora: kamera atrofida rang ko'rinmasligi uchun.
-            let notchEnd = island.notch.height / island.expandedSize.height
+            let notchEnd = island.strip / island.expandedSize.height
             LinearGradient(stops: [.init(color: .black, location: 0),
                                    .init(color: .black, location: notchEnd),
                                    .init(color: .black.opacity(0.55), location: notchEnd + 0.22),
@@ -1025,7 +1084,7 @@ struct IslandView: View {
     private func messageRow<Trailing: View>(_ symbol: String, _ tint: Color, _ title: String, _ text: String,
                                             @ViewBuilder trailing: () -> Trailing) -> some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: island.notch.height + Island.topGap)
+            Color.clear.frame(height: island.strip + Island.topGap)
             HStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.system(size: 14, weight: .semibold))
@@ -1294,6 +1353,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var desktopMarker: NSPanel!
     private var hiddenInFullScreen = false
     private var screenFrame = NSRect.zero
+    private var displays: [Display] = []
+    private var display: Display?
+    private var follower = DisplayFollower()
+    private var displayMove: DispatchWorkItem?
+    /// Island boshqa ekranga ko'chyapti: shu lahza ko'rinmaydi, sakrash sezilmaydi.
+    private var moving = false
+    private static let displayFade: TimeInterval = 0.12
+    /// Belgi oynasi yangi ekranda chizilib ulgursin: to'liq ekran shu bo'yicha aniqlanadi.
+    private static let markerDelay: TimeInterval = 0.1
+    private static let markerSettle: TimeInterval = 0.5
     private var hovering = false
     private var peek: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
@@ -1420,7 +1489,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.updateFullScreenVisibility() }
+        ) { [weak self] _ in
+            // To'liq ekranda menyu satri balandligi o'qilmaydi: undan chiqilganda kapsula haqiqiy satrga moslanadi.
+            if self?.island.floating == true { self?.layoutPanel() }
+            self?.updateFullScreenVisibility()
+        }
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
@@ -1459,11 +1532,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hidden = island.hideInFullScreen && isFullScreen && !shownWithMenuBar
         guard hidden != hiddenInFullScreen else { return }
         hiddenInFullScreen = hidden
-        panel.animator().alphaValue = hidden ? 0 : 1
+        updateAlpha()
         syncLyrics() // ko'rinmaydigan qator uchun so'rov ketmasin
         showWaitingNotice()
         trackMouse() // yashirin panel sichqonchani ushlab qolmasin
     }
+
+    private func updateAlpha() { panel.animator().alphaValue = hiddenInFullScreen || moving ? 0 : 1 }
 
     /// Menyu satri oynasi hozir island ekranida ko'rinyaptimi. Oyna joyini o'qish uchun ruxsat kerak emas.
     private var isMenuBarOpen: Bool {
@@ -1479,23 +1554,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Notch bor ekranni afzal ko'radi, yo'q bo'lsa asosiy ekran.
-    private func layoutPanel() {
-        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
+    /// `target` - kursor rejimida island ko'chadigan ekran.
+    private func layoutPanel(on target: CGDirectDisplayID? = nil) {
+        displays = NSScreen.screens.map(Display.init)
+        guard let screen = Display.pick(displays, island.display, current: target ?? display?.id,
+                                        mouse: NSEvent.mouseLocation) else { return }
+        if let display, display.id != screen.id { leaveDisplay() }
+        display = screen
         screenFrame = screen.frame
 
-        if screen.safeAreaInsets.top > 0,
-           let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
-            island.notch = CGSize(width: screen.frame.width - left.width - right.width,
-                                  height: screen.safeAreaInsets.top)
-        } else {
-            island.notch = CGSize(width: 180, height: NSStatusBar.system.thickness)
-        }
+        // Notch'dan kapsulaga o'tish animatsiya emas: bu boshqa ekran.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { island.fit(screen) }
 
         // Panel eng katta holatdan (sozlamalar sahifasi) biroz kattaroq: soya kesilmasligi uchun.
         let size = NSSize(width: Island.expandedWidth + 80, height: island.notch.height + Island.maxBody + 50)
-        panel.setFrame(NSRect(x: screenFrame.midX - size.width / 2, y: screenFrame.maxY - size.height,
-                              width: size.width, height: size.height), display: true)
+        panel.setFrame(screen.panelFrame(size), display: true)
         desktopMarker.setFrameOrigin(NSPoint(x: screenFrame.midX, y: screenFrame.midY))
+        // Ekran almashishi Space almashishi emas: to'liq ekran belgi o'rnashgach qayta tekshiriladi.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.markerSettle) { [weak self] in
+            self?.updateFullScreenVisibility()
+        }
+    }
+
+    /// Eski ekranga tegishli holat yangisiga o'tmasin.
+    private func leaveDisplay() {
+        menuBarHide?.cancel()
+        menuBarHide = nil
+        shownWithMenuBar = false
+        heldHeight = 0
+        // Ochiq turgan ekran uzildi: kursor endi island ustida emas.
+        if island.expanded {
+            hovering = false
+            peek?.cancel()
+            setExpanded(false)
+        }
+    }
+
+    /// Island faqat yopiq turganda ko'chadi. Kursor tinch qolsa sichqoncha taymeri o'chadi, shuning uchun kutish
+    /// o'z taymerida.
+    private func followDisplay(_ mouse: NSPoint) {
+        displayMove?.cancel()
+        displayMove = nil
+        guard let display, !moving, !hovering, !island.expanded else { return follower.reset() }
+        let target: Display?
+        let dwell: TimeInterval
+        if island.display == .cursor {
+            target = displays.first { $0.contains(mouse) }
+            dwell = target?.isAtTop(mouse) == true ? DisplayFollower.topDwell : DisplayFollower.dwell
+        } else {
+            target = Display.pick(displays, island.display, current: display.id, mouse: mouse)
+            dwell = DisplayFollower.chosenDwell
+        }
+        guard let target, var wait = follower.wait(to: target.id, from: display.id, dwell: dwell,
+                                                   now: ProcessInfo.processInfo.systemUptime) else { return }
+        // Oyna yoki fayl sudralyapti: qo'yib yuborilguncha island joyidan qo'zg'almaydi.
+        if NSEvent.pressedMouseButtons != 0 { wait = max(wait, DisplayFollower.chosenDwell) }
+        guard wait > 0 else { return move(to: target.id) }
+        let work = DispatchWorkItem { [weak self] in self?.followDisplay(NSEvent.mouseLocation) }
+        displayMove = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+    }
+
+    /// Eski ekranda so'nadi, yangisida paydo bo'ladi: ekranlar orasida uchib o'tmaydi.
+    private func move(to id: CGDirectDisplayID) {
+        follower.reset()
+        moving = true
+        // Odatdagi 0.25 s emas: panel ko'chguncha to'liq so'nib ulgursin.
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = Self.displayFade
+            updateAlpha()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.displayFade + 0.03) { [weak self] in
+            guard let self else { return }
+            // Shu lahzada xabar ochildi: u eski ekranda ko'rinadi, ko'chish island yopilgach qaytadan boshlanadi.
+            guard !self.island.expanded else {
+                self.moving = false
+                return self.updateAlpha()
+            }
+            self.layoutPanel(on: id)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.markerDelay) {
+                self.moving = false
+                self.updateFullScreenVisibility()
+                self.updateAlpha()
+                self.trackMouse()
+            }
+        }
     }
 
     // MARK: State
@@ -1747,7 +1892,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             peekMouse = nil
         }
         followMenuBar(mouse)
-        var inside = !hiddenInFullScreen && rect.contains(mouse)
+        var inside = !hiddenInFullScreen && !moving && rect.contains(mouse)
         // Slayder surilayotganda yoki qurilma menyusi ochiq turganda kursor chetga chiqsa ham island yopilmaydi.
         if hovering, island.holding || panel.isTyping || NSEvent.pressedMouseButtons & 1 != 0 { inside = true }
         if inside != hovering {
@@ -1760,6 +1905,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             setExpanded(inside)
             if !inside { showWaitingNotice() }
         }
+        followDisplay(mouse)
     }
 
     /// To'liq ekranda menyu satri ochilsa, yashirilgan island ham u bilan birga chiqadi va kursor menyu satridan
@@ -1767,7 +1913,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func followMenuBar(_ mouse: NSPoint) {
         guard island.hideInFullScreen else { return }
         let overMenuBar = mouse.x >= screenFrame.minX && mouse.x <= screenFrame.maxX
-            && mouse.y <= screenFrame.maxY && mouse.y >= screenFrame.maxY - island.notch.height
+            && mouse.y <= screenFrame.maxY && mouse.y >= screenFrame.maxY - (island.menuBar ?? island.notch.height)
         if !shownWithMenuBar {
             guard hiddenInFullScreen, overMenuBar,
                   mouse.y >= screenFrame.maxY - 2 || isMenuBarOpen else { return }

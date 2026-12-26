@@ -79,11 +79,11 @@ extension Island {
     /// Bundan tor katakni bosish noqulay.
     private static let stripMinCell: CGFloat = 22
 
-    var strip: (left: [Page], right: [Page], cell: CGFloat) { Self.strip(pages, notch: notch.width) }
+    var stripPages: (left: [Page], right: [Page], cell: CGFloat) { Self.strip(pages, notch: notch.width) }
 
     /// "Yana" sahifasidan surish: oldinga - birinchi sig'magan sahifa, orqaga - oxirgi ko'rinib turgani.
     func moreIndex(_ step: Int) -> Int {
-        let visible = strip.left.count + strip.right.count - 2
+        let visible = stripPages.left.count + stripPages.right.count - 2
         return step > 0 ? visible - 1 : visible
     }
 }
@@ -93,17 +93,23 @@ struct PageStrip: View {
     @ObservedObject var island: Island
     var accent: Color
     @ObservedObject private var language = Language.shared
+    private static let floatingCell: CGFloat = 34
 
     var body: some View {
         // Kattalashtirilgan ekranda notch kengroq: belgilar siqiladi, lekin uning ostiga kirib ketmaydi.
-        let strip = island.strip
+        let strip = island.stripPages
+        // Notch'siz kartada o'rta bo'sh emas: belgilar bitta qator bo'lib markazda turadi.
+        let count = CGFloat(strip.left.count + strip.right.count)
+        let cell = island.floating
+            ? min(Self.floatingCell, (Island.expandedWidth - 2 * Island.pad) / count)
+            : strip.cell
         HStack(spacing: 0) {
-            ForEach(strip.left, id: \.self) { button($0, strip.cell) }
-            Spacer(minLength: 0)
-            ForEach(strip.right, id: \.self) { button($0, strip.cell) }
+            ForEach(strip.left, id: \.self) { button($0, cell) }
+            if !island.floating { Spacer(minLength: 0) }
+            ForEach(strip.right, id: \.self) { button($0, cell) }
         }
         // Belgilar chetdagi matn va tugmalar bilan bir chiziqda tursin.
-        .padding(.horizontal, Island.pad - (strip.cell - Island.stripIcon) / 2)
+        .padding(.horizontal, Island.pad - (cell - Island.stripIcon) / 2)
         .frame(width: Island.expandedWidth, height: island.notch.height)
     }
 
@@ -124,7 +130,7 @@ struct PageStrip: View {
     /// Ochiq sahifaning o'z belgisi sig'magan bo'lsa, "Yana" belgilanadi.
     private func isSelected(_ page: Island.Page) -> Bool {
         if page == island.page { return true }
-        let strip = island.strip
+        let strip = island.stripPages
         return page == .more && island.pages.contains(island.page) && !(strip.left + strip.right).contains(island.page)
     }
 }
