@@ -81,6 +81,10 @@ struct HomePage: View {
             }
             if island.hasTrack { gap; music }
             if island.activeCount == 0 { gap; nothing }
+            if let glance = island.glance {
+                gap
+                row(.module(glance.module.id)) { glance.view } text: { EmptyView() } trailing: { EmptyView() }
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Island.pad)

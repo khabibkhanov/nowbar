@@ -65,6 +65,10 @@ class IslandModule: ObservableObject, Identifiable {
     /// Modulning o'z sozlamalari (sozlamalar oynasida modul nomi ostida). nil - faqat yoqish tugmasi.
     var settings: AnyView? { nil }
 
+    /// Bosh sahifadagi oddiy qatorning ichi (masalan, ob-havo): faol narsalardan keyin turadi, yopiq island'ga
+    /// va qaysi sahifa ochilishiga ta'sir qilmaydi. Bosilsa modul sahifasi ochiladi.
+    var glance: AnyView? { nil }
+
     /// Dizaynni tekshirish rasmlari uchun namunaviy holat. Sozlamalarga yozilmaydi, tarmoqqa chiqmaydi.
     func showDemo() {}
 
@@ -89,6 +93,7 @@ final class Modules: ObservableObject {
         HeadphonesModule(),
         LockModule(),
         ClipboardModule(),
+        WeatherModule(),
     ])
 
     let all: [IslandModule]
@@ -111,6 +116,11 @@ final class Modules: ObservableObject {
     subscript(id: String) -> IslandModule? { all.first { $0.id == id } }
 
     var pages: [IslandModule] { all.filter { $0.isOn && $0.pageHeight != nil } }
+
+    /// Bosh sahifada bitta shunday qator bor: ro'yxatdagi birinchisi chiqadi.
+    var glance: (module: IslandModule, view: AnyView)? {
+        all.lazy.filter(\.isOn).compactMap { module in module.glance.map { (module, $0) } }.first
+    }
 
     /// Faol modullar, eng muhimi birinchi.
     var active: [(module: IslandModule, activity: Activity)] {
