@@ -394,7 +394,7 @@ final class Island: ObservableObject {
     static let collapsedRadius: CGFloat = 12
 
     /// Notch yonida har tomonga to'rttagacha sahifa belgisi sig'adi.
-    static let expandedWidth: CGFloat = 400
+    static let expandedWidth: CGFloat = 480
     /// Burchak radiusi = ichki chekinish + muqova radiusi (konsentrik): 26 = 16 + 10.
     static let expandedRadius: CGFloat = 26
     static let inset: CGFloat = 16

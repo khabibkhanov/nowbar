@@ -490,7 +490,9 @@ struct WeatherPage: View {
                     state("cloud.sun.fill", city.name, L.weatherLoading) { EmptyView() }
                 }
             } else {
-                state("mappin.and.ellipse", L.chooseCity, L.chooseCityHint) { EmptyView() }
+                state("mappin.and.ellipse", L.chooseCity, L.chooseCityHint) {
+                    IslandPill(title: L.openSettings, symbol: "gearshape") { Modules.shared["weather"]?.openSettings() }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

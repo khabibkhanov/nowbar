@@ -371,6 +371,7 @@ private struct ModuleList: View {
 extension L {
     static var more: String { t("Yana", "Ещё", "More") }
     static var allSettings: String { t("Barcha sozlamalar", "Все настройки", "All settings") }
+    static var openSettings: String { t("Sozlamalarni ochish", "Открыть настройки", "Open settings") }
     static var general: String { t("Umumiy", "Основные", "General") }
     static var pagesAndFeatures: String { t("Sahifa va funksiyalar", "Страницы и функции", "Pages and features") }
     static var about: String { t("NowBar haqida", "О NowBar", "About") }
