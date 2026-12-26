@@ -134,6 +134,10 @@ STRINGS = [
     ('<a href="https://github.com/khabibkhanov/nowbar/blob/main/LICENSE">MIT litsenziya</a> · Ichida:',
      '<a href="https://github.com/khabibkhanov/nowbar/blob/main/LICENSE">Лицензия MIT</a> · Внутри:',
      '<a href="https://github.com/khabibkhanov/nowbar/blob/main/LICENSE">MIT License</a> · Built with:'),
+    # PickMacApps'ning bepul varianti shu nishonni inglizcha sahifada talab qiladi
+    ('<a href="https://sparkle-project.org">Sparkle</a></span>',
+     '<a href="https://sparkle-project.org">Sparkle</a></span>',
+     '<a href="https://sparkle-project.org">Sparkle</a></span>\n    <a href="https://pickmacapps.store/apps/nowbar?ref=badge" target="_blank" rel="noopener"><img src="https://pickmacapps.store/badge/featured-on-pickmacapps-dark.svg" alt="NowBar is featured on PickMacApps" height="54" style="height:54px;width:auto" loading="lazy"></a>'),
     # Jonli funksiyalar, savol-javob va fikr formasi
     ('<img class="art" src="/img/demo/dawn.svg" alt=""><span class="names"><b>Oynadagi tong</b><span>Yettinchi qavat</span></span><span class="eq"><i></i><i></i><i></i><i></i></span>',
      '<img class="art" src="/img/demo/tram.svg" alt=""><span class="names"><b>Тёплый трамвай</b><span>Третий подъезд</span></span><span class="eq"><i></i><i></i><i></i><i></i></span>',
