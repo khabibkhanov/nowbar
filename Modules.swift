@@ -69,6 +69,13 @@ class IslandModule: ObservableObject, Identifiable {
     /// va qaysi sahifa ochilishiga ta'sir qilmaydi. Bosilsa modul sahifasi ochiladi.
     var glance: AnyView? { nil }
 
+    /// Menyu satriga qadab qo'ysa bo'ladigan holat (Pins). nil - bunday belgisi yo'q.
+    var menuBar: MenuBarStatus? { nil }
+    /// `menuBar` o'zgardi, lekin island'ni qayta chizish shart emas (`objectWillChange` ham kuzatiladi).
+    let menuBarChange = PassthroughSubject<Void, Never>()
+    /// Belgi yoqildi yoki o'chirildi: ma'lumotni faqat sahifasi ochiqda o'lchaydigan modul shunga qarab ishlaydi.
+    func menuBarPinned(_ pinned: Bool) {}
+
     /// Dizaynni tekshirish rasmlari uchun namunaviy holat. Sozlamalarga yozilmaydi, tarmoqqa chiqmaydi.
     func showDemo() {}
 

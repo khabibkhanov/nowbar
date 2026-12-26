@@ -1,7 +1,9 @@
+import Combine
 import SwiftUI
 
 /// Protsessor, xotira, disk va tarmoq holati. Faqat ochiq API'lar, ruxsat ham administrator huquqi ham kerak emas.
 /// Faqat sahifa ko'rinib turganda o'lchanadi (`run`): yopiq island'da hech narsa ishlamaydi.
+/// Menyu satriga qadalgan CPU bundan mustasno (`pin`).
 final class SystemStats: ObservableObject {
     /// Bir lahzalik hisoblagichlar. Yuklama va tezlik ikkita o'lchov farqidan chiqadi.
     struct Counters {
@@ -44,6 +46,32 @@ final class SystemStats: ObservableObject {
     private var diskTime: ContinuousClock.Instant?
     private var isDemo = false
 
+    /// Menyu satriga qadalgan CPU. @Published emas: sahifa shu tufayli qo'shimcha chizilmasin.
+    let pinned = CurrentValueSubject<Double?, Never>(nil)
+    private static let pinInterval = 3.0
+    private var pinTask: Task<Void, Never>?
+
+    /// Qadalgan bo'lsa protsessor sahifa yopiqda ham, lekin siyrak o'lchanadi. Tarmoq, xotira va disk o'qilmaydi,
+    /// sahifaning o'lchovi va tarixiga tegilmaydi.
+    func pin(_ on: Bool) {
+        pinTask?.cancel()
+        pinTask = nil
+        pinned.send(nil)
+        guard on, !isDemo else { return }
+        pinTask = Task { @MainActor [weak self] in
+            var old: [UInt32]?
+            while !Task.isCancelled, let self {
+                let new = Self.readTicks()
+                // Sahifa ochiq bo'lsa uning raqami chiqadi (`add`): ikki joyda ikki xil son turmasin.
+                let pageOpen = self.last.map { Self.seconds(from: $0.time, to: .now) < 2 } ?? false
+                if !pageOpen, let old, let new, let cpu = Self.load(from: old, to: new) { self.pinned.send(cpu) }
+                let first = old == nil
+                old = new
+                try? await Task.sleep(for: .seconds(first ? 0.5 : Self.pinInterval), tolerance: .seconds(first ? 0.05 : 0.5))
+            }
+        }
+    }
+
     /// Sahifaning `.task` i chaqiradi, sahifa yopilganda o'zi to'xtaydi.
     @MainActor
     func run() async {
@@ -73,6 +101,7 @@ final class SystemStats: ObservableObject {
         last = new
         if let cpu = Self.load(from: old.ticks, to: new.ticks) {
             next.cpu = cpu
+            if pinTask != nil { pinned.send(cpu) }
             next.cpuHistory = (next.cpuHistory + [cpu]).suffix(Self.historyLength)
         }
         let traffic = Self.traffic(from: old.network, to: new.network)
@@ -217,7 +246,36 @@ final class StatsModule: IslandModule {
     static let tile: CGFloat = 66
     static let gap: CGFloat = 8
 
-    init() { super.init(id: "stats", symbol: "gauge.medium", defaultOn: false) }
+    private var subscriptions = Set<AnyCancellable>()
+    private var pinRecent: [Double] = []
+    private var pinBusy = false
+    private var pinDigits = 2
+
+    init() {
+        super.init(id: "stats", symbol: "gauge.medium", defaultOn: false)
+        SystemStats.shared.pinned
+            .dropFirst()
+            .sink { [weak self] in self?.pinSampled($0) }
+            .store(in: &subscriptions)
+    }
+
+    private func pinSampled(_ cpu: Double?) {
+        pinRecent = cpu.map { (pinRecent + [$0]).suffix(3) } ?? []
+        // Uch o'lchov ketma-ket: bir lahzalik sakrashda belgi chiqib-yo'qolib turmasin.
+        if pinRecent.count < 3 { pinBusy = pinBusy && cpu != nil }
+        else if pinRecent.allSatisfy({ $0 >= 0.9 }) { pinBusy = true }
+        else if pinRecent.allSatisfy({ $0 < 0.9 }) { pinBusy = false }
+        // 99% va 100% orasida kenglik sakramaydi: uchinchi xona yuklama tushguncha qoladi.
+        if (cpu ?? 0) >= 0.995 { pinDigits = 3 } else if (cpu ?? 0) < 0.5 { pinDigits = 2 }
+        menuBarChange.send()
+    }
+
+    override var menuBar: MenuBarStatus? {
+        let cpu = SystemStats.shared.pinned.value
+        return MenuBarStatus(symbol: "cpu", name: L.pinCPU, text: cpu.map { MenuBarStatus.pad(L.statsPercent($0), to: pinDigits) } ?? "",
+                             tip: L.pinCPU, active: pinBusy, note: L.pinCPUNote)
+    }
+    override func menuBarPinned(_ pinned: Bool) { SystemStats.shared.pin(pinned) }
 
     override var title: String { L.statsSystem }
     override func showDemo() { SystemStats.shared.showDemo() }

@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Oynada qaysi bo'lim ochiq. Modul o'z joyini ochishni so'rashi mumkin (IslandModule.openSettings).
 final class SettingsRoute: ObservableObject {
-    enum Section: CaseIterable { case general, music, pages, about }
+    enum Section: CaseIterable { case general, music, pages, menuBar, about }
 
     @Published var section = Section.general
     /// Ro'yxat shu modulgacha suriladi.
@@ -128,6 +128,7 @@ struct SettingsWindow: View {
                 case .general: general
                 case .music: music
                 case .pages: ModuleList(modules: island.modules, route: route)
+                case .menuBar: PinSettings(island: island)
                 case .about: about
                 }
             }
@@ -225,6 +226,7 @@ extension SettingsRoute.Section {
         case .general: return L.general
         case .music: return L.music
         case .pages: return L.pagesAndFeatures
+        case .menuBar: return L.pinMenuBar
         case .about: return L.about
         }
     }
@@ -234,6 +236,7 @@ extension SettingsRoute.Section {
         case .general: return "gearshape.fill"
         case .music: return "music.note"
         case .pages: return "square.grid.2x2.fill"
+        case .menuBar: return "menubar.rectangle"
         case .about: return "info.circle.fill"
         }
     }
@@ -243,6 +246,7 @@ extension SettingsRoute.Section {
         case .general, .about: return .gray
         case .music: return .pink
         case .pages: return .blue
+        case .menuBar: return .indigo
         }
     }
 }
@@ -262,7 +266,7 @@ private struct SettingsIcon: View {
     }
 }
 
-private struct SettingsNote: View {
+struct SettingsNote: View {
     let text: String
 
     var body: some View {
