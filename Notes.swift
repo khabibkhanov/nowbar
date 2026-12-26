@@ -146,7 +146,7 @@ final class NotesStore: ObservableObject {
 
     /// Kutib turgan o'zgarishni hoziroq yozadi (ilova yopilyapti yoki modul o'chirildi).
     func flush() {
-        guard pendingSave != nil else { return }
+        guard pendingSave != nil || problem == .notSaved else { return }
         pendingSave?.cancel()
         write()
     }
@@ -253,7 +253,7 @@ struct NotesPage: View {
                 }
             }
             // Yangi yozuv tepaga tushadi: pastga surilgan ro'yxatda ko'rinmay qolmasin.
-            .onChange(of: store.entries.first?.id) { _, first in
+            .onChange(of: store.sorted.first?.id) { _, first in
                 if let first { withAnimation { scroll.scrollTo(first) } }
             }
         }
@@ -386,7 +386,7 @@ private struct NoteRow: View {
                 .padding(.vertical, 5)
 
             HStack(spacing: 0) {
-                if !entry.isDone, store.entries.first?.id != entry.id {
+                if !entry.isDone, store.sorted.first?.id != entry.id {
                     action("arrow.up.to.line", L.moveToTop) { store.moveToTop(entry.id) }
                 }
                 action("xmark", L.delete) { store.remove(entry.id) }
