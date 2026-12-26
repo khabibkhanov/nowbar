@@ -75,10 +75,14 @@ struct WelcomeView: View {
         }
     }
 
+    private var stage: some View {
+        DemoStage(player: player, island: island)
+            .frame(height: 200) // ochiq island (32 + 128) va soyasi sig'adi
+    }
+
     private var hello: some View {
         VStack(spacing: 0) {
-            DemoStage(player: player, island: island)
-                .frame(height: 200) // ochiq island (32 + 128) va soyasi sig'adi
+            stage
             VStack(alignment: .leading, spacing: 20) {
                 title(L.welcomeTitle, L.welcomeText)
                 VStack(alignment: .leading, spacing: 16) {
@@ -104,19 +108,21 @@ struct WelcomeView: View {
     }
 
     private var finish: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            title(L.readyTitle, L.readyText)
-            Divider().opacity(0.5)
-            WelcomeShortcut()
-            Divider().opacity(0.5)
-            Toggle(L.launchAtLogin, isOn: $launchAtLogin)
-                .toggleStyle(.switch)
-                .onChange(of: launchAtLogin) { _, on in
-                    try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
-                }
+        VStack(spacing: 0) {
+            stage
+            VStack(alignment: .leading, spacing: 20) {
+                title(L.readyTitle, L.readyText)
+                Divider().opacity(0.5)
+                WelcomeShortcut()
+                Divider().opacity(0.5)
+                Toggle(L.launchAtLogin, isOn: $launchAtLogin)
+                    .toggleStyle(.switch)
+                    .onChange(of: launchAtLogin) { _, on in
+                        try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
+                    }
+            }
+            .padding(28)
         }
-        .padding(28)
-        .padding(.top, 16)
     }
 
     private var steps: [Step] { Step.allCases.filter { $0.rawValue >= first.rawValue } }

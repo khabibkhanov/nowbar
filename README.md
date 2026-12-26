@@ -26,7 +26,8 @@
 - Synced lyrics under the player, and a line under the closed notch if you like, from [LRCLIB](https://lrclib.net). Off by default.
 - A home page with the time, battery and everything that is active now. Switch pages with the icons beside the notch or a two-finger swipe.
 - Focus timer, keep-awake switch, battery and headphone notices.
-- AI agents (optional): see when Claude Code, Codex, Gemini CLI, OpenCode or Cursor is working, waiting or done, and answer Claude Code, Codex and OpenCode permission requests from the notch. Turning a tool on adds a NowBar hook to its settings; turning it off removes it.
+- AI agents (optional): see when Claude Code, Codex, Gemini CLI, OpenCode or Cursor is working, waiting or done, and answer Claude Code, Codex and OpenCode permission requests from the notch. Shows how much of the Claude Code and Codex usage limits is left. Turning a tool on adds a NowBar hook to its settings (in Claude Code also a status line, unless you have your own); turning it off removes it.
+- A global keyboard shortcut (Control-Option-Command-N, changeable) that needs no Accessibility permission.
 - Lock screen player (optional): control music without unlocking. Uses private macOS APIs and hides itself where they are unavailable.
 - File shelf with AirDrop, calendar with one-click join, notes and to-dos, clipboard history, weather, system stats: each one optional, off by default.
 - Menu bar pins for the song, timer or CPU load.
@@ -81,6 +82,8 @@ Only the Xcode command line tools are needed (`swiftc`, `lipo`, `codesign`).
 | `FocusTimer.swift`, `Battery.swift` | Timer, keep awake, battery notices |
 | `Lyrics.swift` | LRCLIB lookup, LRC parser and the lyrics view |
 | `Agents.swift` | AI agent status and permission requests: one adapter per tool, hooks, local socket |
+| `AgentLimits.swift` | Usage limits reported by Claude Code and Codex |
+| `Shortcut.swift` | Global keyboard shortcut |
 | `Lock.swift`, `Pins.swift`, `Displays.swift` | Lock screen player, menu bar items, displays and the no-notch look |
 | `CalendarEvents.swift`, `Clipboard.swift`, `Headphones.swift`, `Notes.swift`, `Shelf.swift`, `Stats.swift`, `Weather.swift` | One optional feature each |
 | `SettingsWindow.swift`, `Settings.swift` | Settings window, quick settings in the island |

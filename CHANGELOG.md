@@ -8,6 +8,9 @@ NowBar is now a full Dynamic Island for the notch: music is one part of it. Musi
 - Pages: icons beside the notch or a two-finger swipe to the side switch between them. The island opens on what matters now: something waiting for you first, then a running timer or the music. The open island is wider.
 - Settings window: all options in one place. Open it from the island's settings page or by opening NowBar again. Drag pages into the order you like.
 - AI agents: see when Claude Code, Codex, Gemini CLI, OpenCode or Cursor is working, waiting or done, and answer Claude Code, Codex and OpenCode permission requests from the notch.
+- AI usage limits: how much of the Claude Code and Codex limits is used and when they reset, with a warning at 90%. Read only from what the tools report on your Mac.
+- Keyboard shortcut: Control-Option-Command-N opens NowBar from anywhere, arrows switch pages, Esc closes. Change it, pick a page or turn it off in settings.
+- First-run window: choose the features you need. If you update from 1.x it is offered once and keeps your settings.
 - Lock screen player: artwork, progress, controls and, if lyrics are on, the current line while the Mac is locked.
 - Lyrics under the closed island: choose "Always" for lyrics in settings. In this mode the online lyrics service gets the title, artist and length of every song you play.
 - Focus timer: focus and break with your own lengths, and a sound when time is up. The cup button keeps the Mac awake.
