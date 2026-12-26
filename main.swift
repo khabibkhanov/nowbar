@@ -60,7 +60,6 @@ final class Player: ObservableObject {
     private var pendingSeek: DispatchWorkItem?
     private static let seekGrace: TimeInterval = 3
     private static let seekTolerance = 2.0
-    private let isoFormatter = ISO8601DateFormatter()
 
     var useAlbumColor: Bool {
         get { UserDefaults.standard.object(forKey: Self.albumColorKey) as? Bool ?? true }
@@ -95,8 +94,9 @@ final class Player: ObservableObject {
         buffer.removeAll() // oldingi (yiqilgan) jarayondan qolgan chala qator yangisiga aralashmasin
         let process = Process()
         process.executableURL = Self.perl
+        // micros: oddiy rejimda vaqt belgisi butun soniyagacha kesiladi va qo'shiq matni 1 soniyagacha oldinlab ketadi.
         // debounce: qo'shiq almashganda keladigan mayda yangilanishlar bittaga birlashadi.
-        process.arguments = [Self.script, Self.framework, "stream", "--debounce=350"]
+        process.arguments = [Self.script, Self.framework, "stream", "--debounce=350", "--micros"]
         process.standardError = FileHandle.nullDevice
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -157,7 +157,7 @@ final class Player: ObservableObject {
         let new = Track(
             title: info["title"] as? String ?? "",
             artist: info["artist"] as? String ?? "",
-            duration: info["duration"] as? Double ?? 0,
+            duration: Self.seconds(info["durationMicros"]) ?? 0,
             isPlaying: info["playing"] as? Bool ?? false,
             bundleID: info["parentApplicationBundleIdentifier"] as? String ?? info["bundleIdentifier"] as? String ?? "",
             shuffleMode: info["shuffleMode"] as? Int ?? 0,
@@ -179,7 +179,7 @@ final class Player: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.switchGrace, execute: work)
             return
         }
-        let timing = !changed.isDisjoint(with: ["elapsedTime", "timestamp", "playing", "playbackRate"])
+        let timing = !changed.isDisjoint(with: ["elapsedTimeMicros", "timestampEpochMicros", "playing", "playbackRate"])
         let art = changed.contains("artworkData") || changed.contains("bundleIdentifier")
         commitDisplay(full: wasEmpty, timing: timing, art: art)
     }
@@ -196,8 +196,8 @@ final class Player: ObservableObject {
     /// Surilgandan keyin pleyer avval eski pozitsiyani yangi vaqt belgisi bilan yuboradi, to'g'risi ~0.5 soniyada keladi.
     /// Surilgan joyga mos kelmagan xabarni o'tkazib yuboramiz, aks holda progress orqaga sakrab qaytadi.
     private func updateTiming() {
-        let newElapsed = info["elapsedTime"] as? Double ?? 0
-        let newElapsedAt = (info["timestamp"] as? String).flatMap(isoFormatter.date(from:)) ?? Date()
+        let newElapsed = Self.seconds(info["elapsedTimeMicros"]) ?? 0
+        let newElapsedAt = Self.seconds(info["timestampEpochMicros"]).map(Date.init(timeIntervalSince1970:)) ?? Date()
         if pendingSeek != nil {
             let now = Date()
             let reported = newElapsed + (track.isPlaying ? max(0, now.timeIntervalSince(newElapsedAt)) : 0)
@@ -207,6 +207,8 @@ final class Player: ObservableObject {
         elapsed = newElapsed
         elapsedAt = newElapsedAt
     }
+
+    private static func seconds(_ micros: Any?) -> Double? { (micros as? Double).map { $0 / 1_000_000 } }
 
     private func cancelPendingSeek() {
         pendingSeek?.cancel()
@@ -406,13 +408,18 @@ final class Island: ObservableObject {
     static let rowGap: CGFloat = 12
     static let progressHeight: CGFloat = 12
     static let expandedBody = topGap + coverBig + rowGap + progressHeight + 8 + control + bottomGap
-    // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), 10, amallar.
-    static let settingsRows: CGFloat = 5
-    static let settingsBody = topGap + control + 10 + settingsRows * control + (settingsRows - 1) * 6
+    // Qo'shiq matni ochiq bo'lsa tugmalar ostiga qo'shiladi: lyricsGap, matn.
+    static let lyricsGap: CGFloat = 8
+    static let lyricsHeight: CGFloat = 54
+    static let lyricsBody = lyricsGap + lyricsHeight
+    // Sozlamalar: sarlavha, 10, qatorlar (orasi 6), matn izohi, 10, amallar.
+    static let settingsRows: CGFloat = 6
+    static let settingsNote: CGFloat = 14
+    static let settingsBody = topGap + control + 10 + settingsRows * control + (settingsRows - 1) * 6 + settingsNote
         + 10 + control + bottomGap
     static let idleTile: CGFloat = 32
     static let idleBody = topGap + idleTile + bottomGap
-    static let maxBody = max(expandedBody, settingsBody)
+    static let maxBody = max(expandedBody + lyricsBody, settingsBody)
 
     enum Page { case player, settings }
 
@@ -421,6 +428,8 @@ final class Island: ObservableObject {
     /// Hozir biror narsa qo'yilganmi. Yo'q bo'lsa island faqat hover'da "bo'sh" holatda ochiladi (sozlamalar uchun).
     @Published var hasTrack = false
     @Published var page = Page.player
+    /// Pleyer ostida qo'shiq matni ochiq (AppDelegate boshqaradi: faqat hover'da, qisqa ochilishlarda emas).
+    @Published var showsLyrics = false
     @Published var notch = CGSize(width: 190, height: 32)
     /// Chiqish qurilmasi menyusi ochiq: kursor island'dan chiqsa ham yopilmasin.
     @Published var holding = false
@@ -444,7 +453,8 @@ final class Island: ObservableObject {
     }
 
     var expandedSize: CGSize {
-        let body = page == .settings ? Self.settingsBody : (hasTrack ? Self.expandedBody : Self.idleBody)
+        let player = Self.expandedBody + (showsLyrics ? Self.lyricsBody : 0)
+        let body = page == .settings ? Self.settingsBody : (hasTrack ? player : Self.idleBody)
         return CGSize(width: Self.expandedWidth, height: notch.height + body)
     }
 
@@ -665,6 +675,7 @@ struct IslandView: View {
     @ObservedObject var player: Player
     @ObservedObject var island: Island
     @ObservedObject private var language = Language.shared // til almashsa matnlar darhol yangilanadi
+    @ObservedObject private var lyrics = Lyrics.shared
     /// Progress surilayotgan joy (0...1): vaqt yozuvlari shunga qarab ko'rsatiladi.
     @State private var scrub: Double?
     /// 🔊 bosilganda progress qatori o'rnida ovoz qatori turadi (bir vaqtda bitta yo'lak).
@@ -719,6 +730,7 @@ struct IslandView: View {
         .animation(Self.morph, value: island.expanded)
         .animation(Self.morph, value: island.page)
         .animation(Self.morph, value: island.hasTrack)
+        .animation(Self.morph, value: island.showsLyrics)
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: island.visible)
         .animation(.easeInOut(duration: 0.4), value: player.accent)
         .onChange(of: island.expanded) { _, expanded in
@@ -838,7 +850,8 @@ struct IslandView: View {
             ZStack {
                 // O'yin tugmalari aniq o'rtada: ⚙ chap chetda, 🔊 o'ng chetda (simmetriya).
                 // Aralash va takrorlash faqat pleyer ularni bildirsa (Apple Music); Spotify bermaydi.
-                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? 20 : 30) {
+                // Beshta tugma va matn tugmasi birga chiqsa oraliq torayadi: o'ngdagi ikki tugmaga joy qolsin.
+                HStack(spacing: t.shuffleMode != 0 || t.repeatMode != 0 ? (lyrics.enabled ? 14 : 20) : 30) {
                     if t.shuffleMode != 0 {
                         mode("shuffle", on: t.shuffleMode != 1, help: L.shuffle) { player.toggleShuffle() }
                     }
@@ -851,9 +864,13 @@ struct IslandView: View {
                         }
                     }
                 }
-                HStack {
+                HStack(spacing: 6) {
                     IslandIconButton(symbol: "gearshape.fill", help: L.settings) { island.page = .settings }
                     Spacer()
+                    if lyrics.enabled, Lyrics.supports(t) {
+                        IslandIconButton(symbol: "quote.bubble.fill", help: L.lyrics,
+                                         highlight: lyrics.open ? player.accent : nil) { lyrics.toggleOpen() }
+                    }
                     VolumeButton(active: showVolume, accent: player.accent) {
                         withAnimation(Self.rowSwap) { showVolume.toggle() }
                         volumeTouch += 1
@@ -861,6 +878,11 @@ struct IslandView: View {
                 }
             }
             .frame(height: Island.control)
+
+            if island.showsLyrics {
+                Color.clear.frame(height: Island.lyricsGap)
+                LyricsSection(player: player).transition(Self.contentTransition)
+            }
 
             Spacer(minLength: 0)
         }
@@ -1169,6 +1191,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] in self?.displayChanged($0) }
             .store(in: &subscriptions)
+        Lyrics.shared.$enabled.combineLatest(Lyrics.shared.$open)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncLyrics() }
+            .store(in: &subscriptions)
+        // Sozlamalarda yoqilgan zahoti emas, pleyer sahifasiga qaytilganda so'raladi.
+        island.$page
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncLyrics() }
+            .store(in: &subscriptions)
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -1303,6 +1335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Ekrandagi qo'shiq almashganda island 3 soniyaga ochiladi (allaqachon ochiq bo'lsa, ochiq qoladi).
     private func displayChanged(_ t: Track) {
         defer { lastTitle = t.title }
+        syncLyrics()
         guard !lastTitle.isEmpty, t.title != lastTitle, !hovering, island.page == .player else { return }
         showTemporarily(page: .player, for: Self.peekDuration)
     }
@@ -1321,7 +1354,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateVisibility(hasTrack: Bool) {
-        if island.hasTrack != hasTrack { island.hasTrack = hasTrack }
+        if island.hasTrack != hasTrack {
+            island.hasTrack = hasTrack
+            syncLyrics()
+        }
         syncVisible()
     }
 
@@ -1331,7 +1367,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if island.visible != visible { island.visible = visible }
     }
 
+    /// Matn faqat kursor island ustida turganda ochiladi va shundagina so'raladi. Qo'shiq almashganda yoki ovoz
+    /// o'zgarganda island bir zum ochilsa, ixcham holda qoladi.
+    private func syncLyrics() {
+        let lyrics = Lyrics.shared
+        // Yangi qo'shiqning ijrochisi yoki davomiyligi kechikib kelishi mumkin: ochiq turgan matn joyi shu zahoti
+        // yig'ilsa, kursor island'dan tashqarida qolib, island yopilib ketardi.
+        let show = hovering && island.page == .player && island.hasTrack && lyrics.enabled && lyrics.open
+            && (Lyrics.supports(player.display) || island.showsLyrics)
+        if island.showsLyrics != show { island.showsLyrics = show }
+        if show { lyrics.load(player.display) } else { lyrics.cancel() }
+    }
+
     private func setExpanded(_ value: Bool) {
+        syncLyrics()
         if island.expanded != value { island.expanded = value }
         if !value, island.page != .player { island.page = .player }
         if !value { volumePeekMouse = nil }
