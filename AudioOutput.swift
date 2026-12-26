@@ -10,6 +10,9 @@ final class AudioOutput: ObservableObject {
     struct Device: Identifiable, Equatable {
         let id: AudioDeviceID
         let name: String
+        /// Qurilma qayta ulanganda ham o'zgarmaydi (`id` o'zgaradi).
+        let uid: String
+        let isBluetooth: Bool
     }
 
     static let shared = AudioOutput()
@@ -117,7 +120,8 @@ final class AudioOutput: ObservableObject {
     private func reloadDevices() {
         devices = Self.read(Self.system, Self.devicesAddress, [AudioDeviceID]())
             .filter { Self.hasOutput($0) && !Self.isHidden($0) }
-            .map { Device(id: $0, name: Self.name($0)) }
+            .map { Device(id: $0, name: Self.string($0, kAudioObjectPropertyName) ?? "?",
+                          uid: Self.string($0, kAudioDevicePropertyDeviceUID) ?? "", isBluetooth: Self.isBluetooth($0)) }
     }
 
     private func reloadCurrent() {
@@ -227,12 +231,16 @@ final class AudioOutput: ObservableObject {
         read(device, address(kAudioDevicePropertyIsHidden, kAudioObjectPropertyScopeGlobal), UInt32(0)) != 0
     }
 
-    private static func name(_ device: AudioDeviceID) -> String {
-        var address = address(kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal)
-        var name: Unmanaged<CFString>?
+    private static func isBluetooth(_ device: AudioDeviceID) -> Bool {
+        let type = read(device, address(kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal), UInt32(0))
+        return type == kAudioDeviceTransportTypeBluetooth || type == kAudioDeviceTransportTypeBluetoothLE
+    }
+
+    private static func string(_ device: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = address(selector, kAudioObjectPropertyScopeGlobal)
+        var value: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &name) == noErr,
-              let value = name?.takeRetainedValue() else { return "?" }
-        return value as String
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value?.takeRetainedValue() as String?
     }
 }

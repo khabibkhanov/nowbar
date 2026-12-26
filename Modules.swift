@@ -86,6 +86,7 @@ final class Modules: ObservableObject {
         TimerModule(),
         BatteryModule(),
         CalendarModule(),
+        HeadphonesModule(),
     ])
 
     let all: [IslandModule]
