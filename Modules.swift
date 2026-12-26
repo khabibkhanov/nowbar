@@ -112,6 +112,7 @@ final class Modules: ObservableObject {
         StatsModule(),
         ShelfModule(),
         NotesModule(),
+        AgentsModule(),
     ])
 
     let all: [IslandModule]
