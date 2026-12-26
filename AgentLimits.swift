@@ -157,6 +157,7 @@ struct AgentLimitCard: View {
     var body: some View {
         VStack(spacing: 5) {
             HStack(spacing: 6) {
+                AgentIcon(tool: tool, side: 14)
                 Text(L.agentLimitTitle(tool.name)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white)
                 Spacer(minLength: 0)
                 // Son asbob oxirgi marta ishlagan paytdagi holat.

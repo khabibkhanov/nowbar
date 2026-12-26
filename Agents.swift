@@ -58,6 +58,8 @@ struct AgentTool: Identifiable {
     let name: String
     let symbol: String
     let ability: Ability
+    /// Asbobning Mac ilovasi. O'rnatilgan bo'lsa uning haqiqiy belgisi ko'rinadi (belgilar NowBar ichida tarqatilmaydi).
+    var apps: [String] = []
     /// Shu papka bor bo'lsa asbob o'rnatilgan deb hisoblanadi (uy papkasiga nisbatan).
     let folder: String
     let config: Config
@@ -69,7 +71,7 @@ struct AgentTool: Identifiable {
     static let all = [claude, codex, gemini, opencode, cursor]
 
     static let claude = AgentTool(
-        id: "claude", name: "Claude Code", symbol: "asterisk", ability: .answers, folder: ".claude",
+        id: "claude", name: "Claude Code", symbol: "asterisk", ability: .answers, apps: ["com.anthropic.claudefordesktop"], folder: ".claude",
         config: .nested(path: ".claude/settings.json", unitsPerSecond: 1, hooks: [
             Hook(event: "UserPromptSubmit"),
             Hook(event: "PermissionRequest", asks: true),
@@ -85,7 +87,7 @@ struct AgentTool: Identifiable {
 
     /// Codex o'z so'rovini hook tugagandan keyingina ko'rsatadi: terminaldagi odam uzoq kutib qolmasin.
     static let codex = AgentTool(
-        id: "codex", name: "Codex", symbol: "chevron.left.forwardslash.chevron.right", ability: .answers, folder: ".codex",
+        id: "codex", name: "Codex", symbol: "chevron.left.forwardslash.chevron.right", ability: .answers, apps: ["com.openai.codex"], folder: ".codex",
         config: .nested(path: ".codex/hooks.json", unitsPerSecond: 1, hooks: [
             Hook(event: "UserPromptSubmit"),
             Hook(event: "PermissionRequest", asks: true),
@@ -121,7 +123,7 @@ struct AgentTool: Identifiable {
         })
 
     static let opencode = AgentTool(
-        id: "opencode", name: "OpenCode", symbol: "terminal", ability: .answers, folder: ".config/opencode",
+        id: "opencode", name: "OpenCode", symbol: "terminal", ability: .answers, apps: ["ai.opencode.desktop"], folder: ".config/opencode",
         config: .plugin(path: ".config/opencode/plugins/nowbar.js"),
         hold: 570,
         parse: { data in
@@ -142,7 +144,7 @@ struct AgentTool: Identifiable {
 
     /// Cursor'ning ruxsat hook'lari har buyruqda ishlaydi, "so'rov chiqdi" degan hodisasi yo'q: faqat tugaganini aytamiz.
     static let cursor = AgentTool(
-        id: "cursor", name: "Cursor", symbol: "cursorarrow", ability: .finish, folder: ".cursor",
+        id: "cursor", name: "Cursor", symbol: "cursorarrow", ability: .finish, apps: ["com.todesktop.230313mzl4w4u92"], folder: ".cursor",
         config: .flat(path: ".cursor/hooks.json", hooks: [Hook(event: "stop")]),
         parse: { data in
             guard data["hook_event_name"] as? String == "stop", let session = data["conversation_id"] as? String
@@ -1389,6 +1391,8 @@ final class AgentsModule: IslandModule {
         let shown = CGFloat(min(count, rows)), cards = CGFloat(limits)
         return Island.control + gap + shown * Island.homeRow + cards * AgentLimitCard.height + max(shown + cards - 1, 0) * rowGap
     }
+    /// Eng baland sahifa: to'la ro'yxat va ikkala limit (Claude Code, Codex). Island oynasi shunga sig'adi.
+    static let maxHeight = listHeight(rows, limits: 2)
     /// O'chirilgan asbobning limiti ko'rsatilmaydi: u endi yangilanmaydi.
     private var shownLimits: [AgentTool] { AgentTool.all.filter { setup.on.contains($0.id) && limits.all[$0.id] != nil } }
     // Asboblar: sarlavha, izoh, gap, qatorlar.
@@ -1490,13 +1494,31 @@ final class AgentsScreen: ObservableObject {
 
 struct AgentIcon: View {
     let tool: AgentTool
+    var side: CGFloat = 28
 
     var body: some View {
-        Image(systemName: tool.symbol)
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.85))
-            .frame(width: 28, height: 28)
-            .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        if let image = Self.image(of: tool) {
+            // Tizim belgilarining chetida bo'sh joy bor: kvadratcha bilan bir xil ko'rinsin.
+            Image(nsImage: image).resizable().interpolation(.high).frame(width: side * 1.16, height: side * 1.16)
+                .frame(width: side, height: side)
+        } else {
+            Image(systemName: tool.symbol)
+                .font(.system(size: side * 0.43, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(width: side, height: side)
+                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: side * 0.21, style: .continuous))
+        }
+    }
+
+    private static var images: [String: NSImage] = [:]
+
+    private static func image(of tool: AgentTool) -> NSImage? {
+        if let image = images[tool.id] { return image }
+        guard let app = tool.apps.lazy.compactMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }).first
+        else { return nil }
+        let image = NSWorkspace.shared.icon(forFile: app.path)
+        images[tool.id] = image
+        return image
     }
 }
 
@@ -1636,6 +1658,7 @@ struct AgentToolList: View {
         let isOn = setup.on.contains(tool.id)
         let problem = setup.problems[tool.id]
         return HStack(spacing: 8) {
+            AgentIcon(tool: tool, side: 18)
             Text(tool.name).font(.system(size: 12)).foregroundStyle(.white.opacity(0.85)).layoutPriority(1)
             Text(problem.map(L.agentProblem) ?? (needsTrust(tool) ? L.agentTrust : ability(tool)))
                 .font(.system(size: 10.5))
@@ -1689,6 +1712,7 @@ struct AgentRequestView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
+                AgentIcon(tool: request.tool, side: 18)
                 Text(request.tool.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).layoutPriority(1)
                 Text((request.folder as NSString).abbreviatingWithTildeInPath)
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).truncationMode(.head)

@@ -393,8 +393,8 @@ final class Island: ObservableObject {
     static let wing: CGFloat = coverSmall + 2 * 5
     static let collapsedRadius: CGFloat = 12
 
-    /// Notch yonida har tomonga to'rttagacha sahifa belgisi sig'adi.
-    static let expandedWidth: CGFloat = 480
+    /// Notch yonida har tomonga oltitagacha belgi: hamma sahifa yoqilsa ham birortasi "Yana" ortida qolmaydi.
+    static let expandedWidth: CGFloat = 520
     /// Burchak radiusi = ichki chekinish + muqova radiusi (konsentrik): 26 = 16 + 10.
     static let expandedRadius: CGFloat = 26
     static let inset: CGFloat = 16
@@ -452,7 +452,8 @@ final class Island: ObservableObject {
         let rows = CGFloat((pages + moreColumns - 1) / moreColumns)
         return topGap + rows * moreTile + (rows - 1) * moreGap + bottomGap
     }
-    static let maxBody = max(expandedBody + lyricsBody, settingsBody, homeBody(rows: homeRows))
+    static let maxBody = max(expandedBody + lyricsBody, settingsBody, homeBody(rows: homeRows),
+                             topGap + AgentsModule.maxHeight + bottomGap)
 
     enum Page: Hashable {
         case home, player, module(String), settings, more, notice

@@ -42,7 +42,7 @@ enum AssetRenderer {
             island.notice = Notice(symbol: "bolt.fill", tint: .green, title: L.charging, text: "92%")
             let height = state.expanded ? island.expandedSize.height + 70 : 120
             let shot = DemoStage(player: player, island: island, animated: false)
-                .frame(width: 560, height: height)
+                .frame(width: Island.expandedWidth + 80, height: height)
             save(shot, scale: 2, to: dir.appendingPathComponent("island-\(state.name).png"))
         }
 
@@ -77,7 +77,7 @@ enum AssetRenderer {
             Lyrics.shared.showDemo(enabled: state.lyrics)
             FocusTimer.shared.showDemo(running: state.timer)
             save(DemoStage(player: player, island: island, animated: false)
-                    .frame(width: 560, height: state.expanded ? island.expandedSize.height + 70 : 120),
+                    .frame(width: Island.expandedWidth + 80, height: state.expanded ? island.expandedSize.height + 70 : 120),
                  scale: 2, to: dir.appendingPathComponent("floating-\(state.name).png"))
         }
 
@@ -90,7 +90,7 @@ enum AssetRenderer {
             island.expanded = true
             island.page = .module(module.id)
             save(DemoStage(player: player, island: island, animated: false)
-                    .frame(width: 560, height: island.expandedSize.height + 70),
+                    .frame(width: Island.expandedWidth + 80, height: island.expandedSize.height + 70),
                  scale: 2, to: dir.appendingPathComponent("module-\(module.id).png"))
         }
 
@@ -171,7 +171,7 @@ struct SocialCard: View {
             }
             .fixedSize()
             DemoStage(player: player, island: island, animated: false)
-                .frame(width: 560, height: island.expandedSize.height + 70)
+                .frame(width: Island.expandedWidth + 80, height: island.expandedSize.height + 70)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .scaleEffect(1.05)
         }
