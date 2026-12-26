@@ -164,3 +164,15 @@ footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wr
 .langs b, .langs a { font-size: 12px; padding: 3px 8px; border-radius: 999px; }
 .langs b { background: rgba(255,255,255,.12); color: #fff; font-weight: 600; }
 .brew code { font-size: 13px; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.06); user-select: all; }
+
+/* Taqqoslash sahifasi (/en/compare/) */
+.compare .hero-copy { padding-top: 64px; text-align: center; }
+.compare .features { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.compare .hero-copy .meta { margin-top: 18px; }
+.compare .cta { margin-top: 28px; }
+.table { margin-top: 32px; overflow-x: auto; border: 1px solid var(--line); border-radius: 20px; background: var(--card); }
+.table table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 14.5px; text-align: left; }
+.table th, .table td { padding: 14px 16px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.table tr:last-child > * { border-bottom: 0; }
+.table thead th { color: var(--muted); font-size: 13px; font-weight: 600; }
+.table .us { background: rgba(255, 189, 107, .07); }
