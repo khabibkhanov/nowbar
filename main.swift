@@ -522,6 +522,8 @@ final class Island: ObservableObject {
 
     /// Yopiq island'ning matn qatorisiz balandligi. Kapsula menyu satridan har tomonda 1 pt kichik.
     var barHeight: CGFloat { menuBar.map { min(max($0 - 2, 20), 24) } ?? notch.height }
+    /// Ochiq island'da mazmundan yuqoridagi joy. Xabarda sahifa belgilari yo'q: notch bo'lmasa bo'sh qator qolmaydi.
+    var strip: CGFloat { floating && page == .notice ? Self.bottomGap - Self.topGap : notch.height }
     /// Ekranning yuqori chetigacha bo'sh joy. Notch'li ekranda island chetga yopishgan.
     var topInset: CGFloat { menuBar.map { expanded ? Self.floatingTop : max(($0 - barHeight) / 2, 1) } ?? 0 }
     /// Kapsulada muqova va qanot biroz kichik.
@@ -542,7 +544,7 @@ final class Island: ObservableObject {
         case .notice: body = Self.idleBody
         case .player: body = hasTrack ? player : Self.idleBody
         }
-        return CGSize(width: Self.expandedWidth, height: notch.height + body)
+        return CGSize(width: Self.expandedWidth, height: strip + body)
     }
 
     var currentSize: CGSize { expanded ? expandedSize : collapsedSize }
@@ -949,7 +951,7 @@ struct IslandView: View {
                                center: .bottomLeading, startRadius: 10, endRadius: 380)
             }
             // Notch balandligigacha to'liq qora: kamera atrofida rang ko'rinmasligi uchun.
-            let notchEnd = island.notch.height / island.expandedSize.height
+            let notchEnd = island.strip / island.expandedSize.height
             LinearGradient(stops: [.init(color: .black, location: 0),
                                    .init(color: .black, location: notchEnd),
                                    .init(color: .black.opacity(0.55), location: notchEnd + 0.22),
@@ -1081,7 +1083,7 @@ struct IslandView: View {
     private func messageRow<Trailing: View>(_ symbol: String, _ tint: Color, _ title: String, _ text: String,
                                             @ViewBuilder trailing: () -> Trailing) -> some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: island.notch.height + Island.topGap)
+            Color.clear.frame(height: island.strip + Island.topGap)
             HStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.system(size: 14, weight: .semibold))
@@ -1336,6 +1338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let displayFade: TimeInterval = 0.12
     /// Belgi oynasi yangi ekranda chizilib ulgursin: to'liq ekran shu bo'yicha aniqlanadi.
     private static let markerDelay: TimeInterval = 0.1
+    private static let markerSettle: TimeInterval = 0.5
     private var hovering = false
     private var peek: DispatchWorkItem?
     private var hideWork: DispatchWorkItem?
@@ -1423,7 +1426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.displaysChanged() }
+        ) { [weak self] _ in self?.layoutPanel() }
 
         listenToVolume()
         listenToModules()
@@ -1458,7 +1461,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &subscriptions)
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.updateFullScreenVisibility() }
+        ) { [weak self] _ in
+            // To'liq ekranda menyu satri balandligi o'qilmaydi: undan chiqilganda kapsula haqiqiy satrga moslanadi.
+            if self?.island.floating == true { self?.layoutPanel() }
+            self?.updateFullScreenVisibility()
+        }
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
@@ -1537,12 +1544,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let size = NSSize(width: Island.expandedWidth + 80, height: island.notch.height + Island.maxBody + 50)
         panel.setFrame(screen.panelFrame(size), display: true)
         desktopMarker.setFrameOrigin(NSPoint(x: screenFrame.midX, y: screenFrame.midY))
-    }
-
-    /// Ekran ulandi, uzildi, o'lchami yoki joyi o'zgardi, qopqoq yopildi yoki ochildi.
-    private func displaysChanged() {
-        layoutPanel()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.markerDelay) { [weak self] in
+        // Ekran almashishi Space almashishi emas: to'liq ekran belgi o'rnashgach qayta tekshiriladi.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.markerSettle) { [weak self] in
             self?.updateFullScreenVisibility()
         }
     }
@@ -1590,8 +1593,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func move(to id: CGDirectDisplayID) {
         follower.reset()
         moving = true
-        updateAlpha()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.displayFade) { [weak self] in
+        // Odatdagi 0.25 s emas: panel ko'chguncha to'liq so'nib ulgursin.
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = Self.displayFade
+            updateAlpha()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.displayFade + 0.03) { [weak self] in
             guard let self else { return }
             // Shu lahzada xabar ochildi: u eski ekranda ko'rinadi, ko'chish island yopilgach qaytadan boshlanadi.
             guard !self.island.expanded else {

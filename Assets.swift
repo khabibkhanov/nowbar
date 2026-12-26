@@ -54,6 +54,8 @@ enum AssetRenderer {
             ("expanded", true, true, .player, false, false),
             ("home", true, true, .home, false, true),
             ("settings", true, true, .settings, false, false),
+            ("idle", true, false, .player, false, false),
+            ("notice", true, true, .notice, false, false),
         ]
         for state in floating {
             let island = Island()
@@ -63,6 +65,7 @@ enum AssetRenderer {
             island.visible = true
             island.expanded = state.expanded
             island.showsLyricsLine = state.lyrics
+            island.notice = Notice(symbol: "bolt.fill", tint: .green, title: L.charging, text: "92%")
             Lyrics.shared.showDemo(enabled: state.lyrics)
             FocusTimer.shared.showDemo(running: state.timer)
             save(DemoStage(player: player, island: island, animated: false)
