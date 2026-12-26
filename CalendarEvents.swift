@@ -565,6 +565,13 @@ struct CalendarSettings: View {
 }
 
 extension L {
+    /// Interfeys tilidagi hafta kuni va sana: "shanba, 26-dekabr".
+    static func day(_ date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: Language.shared.current.rawValue)
+        format.setLocalizedDateFormatFromTemplate("EEEEdMMMM")
+        return format.string(from: date)
+    }
     static var calendar: String { t("Kalendar", "Календарь", "Calendar") }
     static var today: String { t("Bugun", "Сегодня", "Today") }
     static var tomorrow: String { t("Ertaga", "Завтра", "Tomorrow") }
