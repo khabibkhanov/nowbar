@@ -51,7 +51,7 @@ final class SystemStats: ObservableObject {
             if let counters = Self.readCounters() { add(counters, memory: Self.readMemory()) }
             if diskTime.map({ Self.seconds(from: $0, to: .now) > Self.diskInterval }) ?? true {
                 diskTime = .now
-                // Boshqalardan yuzlab marta sekin (5-35 ms): kam va asosiy oqimdan tashqarida o'qiladi.
+                // Boshqalardan ancha sekin (5-35 ms): kam va asosiy oqimdan tashqarida o'qiladi.
                 let disk = await Task.detached(priority: .utility) { Self.readDisk() }.value
                 reading.disk = disk
             }
@@ -219,7 +219,7 @@ final class StatsModule: IslandModule {
 
     init() { super.init(id: "stats", symbol: "gauge.medium", defaultOn: false) }
 
-    override var title: String { L.system }
+    override var title: String { L.statsSystem }
     override func showDemo() { SystemStats.shared.showDemo() }
     override var pageHeight: CGFloat? { 2 * Self.tile + Self.gap }
     override func page(accent: Color) -> AnyView { AnyView(StatsPage()) }
@@ -243,8 +243,8 @@ struct StatsPage: View {
         // Bir lahzalik sakrash emas, bir necha soniya davom etgan yuklama.
         let recent = now.cpuHistory.suffix(5)
         let busy = recent.count == 5 && recent.allSatisfy { $0 >= 0.9 }
-        return tile("cpu", L.processor, value: now.cpu.map(L.percent),
-                    detail: busy ? L.busy : L.cores(ProcessInfo.processInfo.activeProcessorCount), tint: busy ? .orange : nil) {
+        return tile("cpu", L.statsProcessor, value: now.cpu.map(L.statsPercent),
+                    detail: busy ? L.statsBusy : L.statsCores(ProcessInfo.processInfo.activeProcessorCount), tint: busy ? .orange : nil) {
             Sparkline(values: now.cpuHistory, top: 1, tint: busy ? .orange : nil)
         }
     }
@@ -252,23 +252,23 @@ struct StatsPage: View {
     private func memory(_ memory: SystemStats.Memory?) -> some View {
         let total = Double(ProcessInfo.processInfo.physicalMemory)
         let tint: Color? = memory.flatMap { $0.pressure >= 4 ? .red : $0.pressure >= 2 ? .orange : nil }
-        return tile("memorychip", L.memory, value: memory.map { L.size(Double($0.used), base: 1024) },
-                    detail: tint == nil ? L.of(L.size(total, base: 1024, whole: true)) : L.memoryTight, tint: tint) {
+        return tile("memorychip", L.statsMemory, value: memory.map { L.statsSize(Double($0.used), base: 1024) },
+                    detail: tint == nil ? L.statsOf(L.statsSize(total, base: 1024, whole: true)) : L.statsMemoryTight, tint: tint) {
             Ring(fraction: Double(memory?.used ?? 0) / total, tint: tint)
         }
     }
 
     private func disk(_ disk: SystemStats.Disk?) -> some View {
         let tint: Color? = disk.flatMap { $0.free < 5_000_000_000 ? .red : $0.free < 20_000_000_000 ? .orange : nil }
-        return tile("internaldrive", L.freeSpace, value: disk.map { L.size(Double($0.free)) },
-                    detail: tint == nil ? disk.map { L.of(L.size(Double($0.total), whole: true)) } ?? " " : L.diskLow, tint: tint) {
+        return tile("internaldrive", L.statsFreeSpace, value: disk.map { L.statsSize(Double($0.free)) },
+                    detail: tint == nil ? disk.map { L.statsOf(L.statsSize(Double($0.total), whole: true)) } ?? " " : L.statsDiskLow, tint: tint) {
             Ring(fraction: disk.map { 1 - Double($0.free) / Double($0.total) } ?? 0, tint: tint)
         }
     }
 
     private func network(_ now: SystemStats.Reading) -> some View {
         // Past chegara: bir necha KB fon trafigi grafikni to'ldirib yubormasin.
-        tile("arrow.down", L.network, value: now.received.map(L.speed), detail: "↑ " + (now.sent.map(L.speed) ?? "-"), tint: nil) {
+        tile("arrow.down", L.statsNetwork, value: now.received.map(L.statsSpeed), detail: "↑ " + (now.sent.map(L.statsSpeed) ?? "-"), tint: nil) {
             Sparkline(values: now.networkHistory, top: max(now.networkHistory.max() ?? 0, 200_000), tint: nil)
         }
     }
@@ -353,32 +353,32 @@ private struct Ring: View {
 }
 
 extension L {
-    static var system: String { t("Tizim", "Система", "System") }
-    static var processor: String { t("Protsessor", "Процессор", "CPU") }
-    static var memory: String { t("Xotira", "Память", "Memory") }
-    static var freeSpace: String { t("Bo'sh joy", "Свободно", "Free space") }
-    static var network: String { t("Tarmoq", "Сеть", "Network") }
-    static var busy: String { t("Yuklama yuqori", "Нагрузка", "High load") }
-    static var memoryTight: String { t("Xotira tig'iz", "Мало памяти", "Running low") }
-    static var diskLow: String { t("Joy kam qoldi", "Мало места", "Running low") }
-    static func cores(_ count: Int) -> String { t("\(count) yadro", "Ядер: \(count)", "\(count) cores") }
-    static func of(_ total: String) -> String { t("\(total) dan", "из \(total)", "of \(total)") }
+    static var statsSystem: String { t("Tizim", "Система", "System") }
+    static var statsProcessor: String { t("Protsessor", "Процессор", "CPU") }
+    static var statsMemory: String { t("Xotira", "Память", "Memory") }
+    static var statsFreeSpace: String { t("Bo'sh joy", "Свободно", "Free space") }
+    static var statsNetwork: String { t("Tarmoq", "Сеть", "Network") }
+    static var statsBusy: String { t("Yuklama yuqori", "Нагрузка", "High load") }
+    static var statsMemoryTight: String { t("Xotira tig'iz", "Мало памяти", "Running low") }
+    static var statsDiskLow: String { t("Joy kam qoldi", "Мало места", "Running low") }
+    static func statsCores(_ count: Int) -> String { t("\(count) yadro", "Ядер: \(count)", "\(count) cores") }
+    static func statsOf(_ total: String) -> String { t("\(total) dan", "из \(total)", "of \(total)") }
 
-    private static var locale: Locale { Locale(identifier: Language.shared.current.rawValue) }
+    private static var statsLocale: Locale { Locale(identifier: Language.shared.current.rawValue) }
 
-    static func percent(_ fraction: Double) -> String {
-        fraction.formatted(.percent.precision(.fractionLength(0)).locale(locale))
+    static func statsPercent(_ fraction: Double) -> String {
+        fraction.formatted(.percent.precision(.fractionLength(0)).locale(statsLocale))
     }
 
-    static func speed(_ bytes: Double) -> String { size(bytes) + t("/s", "/с", "/s") }
+    static func statsSpeed(_ bytes: Double) -> String { statsSize(bytes) + t("/s", "/с", "/s") }
 
     /// Disk va tarmoq 1000 lik, xotira 1024 lik birlikda: macOS'dagi kabi. Kasr xonasi soni bir xil turadi (ByteCountFormatter
     /// "1 MB" va "1,2 MB" deb almashtirib turadi): raqam o'zgarganda matn sakramaydi.
-    static func size(_ bytes: Double, base: Double = 1000, whole: Bool = false) -> String {
+    static func statsSize(_ bytes: Double, base: Double = 1000, whole: Bool = false) -> String {
         let units = [t("KB", "КБ", "KB"), t("MB", "МБ", "MB"), t("GB", "ГБ", "GB"), t("TB", "ТБ", "TB")]
         var value = bytes / base, unit = 0
         while value >= 999.5, unit < units.count - 1 { value /= base; unit += 1 }
         let digits = whole || unit == 0 || value >= 99.95 ? 0 : 1
-        return value.formatted(.number.precision(.fractionLength(digits)).locale(locale)) + "\u{a0}" + units[unit]
+        return value.formatted(.number.precision(.fractionLength(digits)).locale(statsLocale)) + "\u{a0}" + units[unit]
     }
 }
