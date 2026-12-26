@@ -2,7 +2,7 @@
 
 <h1 align="center">NowBar</h1>
 
-<p align="center">A free, open-source Dynamic Island for the MacBook notch that shows what's playing - Spotify, Apple Music, Yandex Music, YouTube in the browser and more. A lightweight NotchNook / Boring Notch alternative focused on music.</p>
+<p align="center">A free, open-source Dynamic Island for the MacBook notch. It shows what's playing - Spotify, Apple Music, Yandex Music, YouTube in the browser and more - and adds a timer, AI agents, a file shelf, a calendar and other tools you can turn on. A NotchNook / Boring Notch alternative.</p>
 
 <p align="center">
   <a href="https://nowbar.renth.uz"><b>Download</b></a> ·
@@ -63,6 +63,7 @@ There are many notch apps. NowBar is a Dynamic Island for the notch that starts 
 | Scope | Music, timer, AI agents, shelf, calendar, notes and more | Music, file shelf, HUDs and more | Productivity hub | Live activities, HUDs |
 
 If you want replacements for the volume and brightness HUDs, the others are a better fit.
+More apps, prices and what each does better: [nowbar.renth.uz/en/compare](https://nowbar.renth.uz/en/compare/).
 It runs on macOS 14+ on both Apple Silicon and Intel and installs without Terminal.
 
 ## Build from source
@@ -118,6 +119,6 @@ Bundled third-party software and its licenses are listed in [THIRD_PARTY_NOTICES
 
 ## O'zbekcha
 
-NowBar - Mac notch'i atrofida hozir qo'yilgan musiqani ko'rsatadigan Dynamic Island.
+NowBar - Mac notch'i uchun Dynamic Island: hozir qo'yilgan musiqa, taymer, AI agentlar, fayl javoni, kalendar va boshqalar.
 Yuklab olish va o'rnatish yo'riqnomasi: **https://nowbar.renth.uz**.
 Xato yoki taklif bo'lsa: island → ⚙ → "Fikr bildirish", yoki shu yerda issue oching.
