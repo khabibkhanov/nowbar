@@ -85,6 +85,7 @@ final class Modules: ObservableObject {
     static let shared = Modules([
         TimerModule(),
         BatteryModule(),
+        LockModule(),
     ])
 
     let all: [IslandModule]
