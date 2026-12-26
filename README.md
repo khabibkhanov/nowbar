@@ -71,6 +71,9 @@ Only the Xcode command line tools are needed (`swiftc`, `lipo`, `codesign`).
 | Path | What |
 |---|---|
 | `main.swift` | Player, island window and views, app delegate |
+| `Modules.swift` | What every extra feature implements: on/off, activity, notices, page |
+| `Home.swift` | Home page and the page icons beside the notch |
+| `FocusTimer.swift`, `Battery.swift` | Timer, keep awake, battery notices |
 | `Lyrics.swift` | LRCLIB lookup, LRC parser and the lyrics view |
 | `Settings.swift`, `Welcome.swift`, `Feedback.swift` | Settings page, first-run window, feedback form |
 | `Assets.swift`, `scripts/render-assets.sh` | Renders the app icon and website images |

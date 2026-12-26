@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import IOKit.pwr_mgt
 import SwiftUI
 
@@ -27,7 +28,7 @@ final class FocusTimer: ObservableObject {
     /// Taymer o'zi tugadi (to'xtatilgani emas).
     var onFinish: () -> Void = {}
 
-    private var alarm: DispatchWorkItem?
+    private var alarm: DispatchSourceTimer?
 
     /// Boshlangan (yurayotgan yoki pauzada).
     var isActive: Bool { endsAt != nil || paused != nil }
@@ -61,10 +62,12 @@ final class FocusTimer: ObservableObject {
         paused = nil
         let end = now.addingTimeInterval(left)
         endsAt = end
-        let work = DispatchWorkItem { [weak self] in self?.finish() }
-        alarm = work
-        // wallDeadline: Mac uxlab qolgan vaqt ham hisobga olinadi.
-        DispatchQueue.main.asyncAfter(wallDeadline: .now() + left, execute: work)
+        // wallDeadline: Mac uxlab qolgan vaqt ham hisobga olinadi. asyncAfter emas: u uzoq kutishni daqiqagacha kechiktiradi.
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(wallDeadline: .now() + left, leeway: .milliseconds(100))
+        timer.setEventHandler { [weak self] in self?.finish() }
+        timer.resume()
+        alarm = timer
     }
 
     func reset() {
@@ -75,6 +78,7 @@ final class FocusTimer: ObservableObject {
     }
 
     func select(_ new: Mode) {
+        guard new != mode || !isActive else { return } // tanlangan rejim qayta bosilsa yurayotgan taymer o'chmasin
         reset()
         mode = new
     }
@@ -88,6 +92,9 @@ final class FocusTimer: ObservableObject {
         UserDefaults.standard.set(min(max(next, Self.minutesRange.lowerBound), Self.minutesRange.upperBound), forKey: mode.key)
         objectWillChange.send()
     }
+
+    /// Tugagan xabar o'qildi.
+    func acknowledge() { finished = nil }
 
     private func finish() {
         let done = mode
@@ -122,9 +129,61 @@ final class KeepAwake: ObservableObject {
     }
 }
 
+/// Fokus taymeri va "Mac uxlamasin".
+final class TimerModule: IslandModule {
+    private let timer = FocusTimer.shared
+    private var subscriptions = Set<AnyCancellable>()
+
+    // Taymer: tanlov, gap, vaqt, gap, tugmalar. Pleyer bilan bir xil balandlikda: sahifa almashganda island sakramaydi.
+    static let height = Island.expandedBody - Island.topGap - Island.bottomGap
+    static let gap: CGFloat = 8
+    static let segment = Island.control + 4 // Segmented: control - 4 va ichki 2+2, chekka uchun joy
+    static let digits = height - segment - 2 * gap - Island.control
+
+    init() {
+        super.init(id: "timer", symbol: "timer", defaultOn: true)
+        timer.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &subscriptions)
+        timer.onFinish = { [weak self] in
+            NSSound(named: "Glass")?.play() // to'liq ekranda island yashirin bo'lsa ham eshitiladi
+            self?.post(Notice(duration: 8, page: "timer"))
+        }
+    }
+
+    override var title: String { L.timer }
+
+    override func stop() {
+        timer.reset()
+        KeepAwake.shared.set(false)
+    }
+
+    /// Tugagan taymer ham xabari o'qilguncha faol: foydalanuvchi joyida bo'lmagan bo'lsa ham ko'radi.
+    override var activity: Activity? {
+        guard timer.isActive || timer.finished != nil else { return nil }
+        let title = timer.finished.map { $0 == .focus ? L.focusDone : L.restDone }
+            ?? (timer.mode == .focus ? L.focus : L.rest)
+        return Activity(
+            level: .timer,
+            icon: AnyView(TimerRing().scaleEffect(1.4)),
+            title: title,
+            text: AnyView(TimerDigits(size: 11, weight: .regular)),
+            trailing: AnyView(HStack(spacing: 0) {
+                IslandControl(symbol: timer.endsAt == nil ? "play.fill" : "pause.fill", size: 14) { [timer] in timer.toggle() }
+                IslandControl(symbol: "xmark", size: 12) { [timer] in timer.reset() }
+            }),
+            wing: AnyView(TimerRing()))
+    }
+
+    override func showDemo() { timer.showDemo(running: true) }
+
+    override var pageHeight: CGFloat? { Self.height }
+    override func page(accent: Color) -> AnyView { AnyView(TimerPage(accent: accent)) }
+}
+
 /// Yopiq island'ning o'ng qanotida ekvalayzer o'rnida: qolgan ulush halqasi va daqiqa.
 struct TimerRing: View {
-    var accent: Color
+    private static let accent = Color(red: 1, green: 0.62, blue: 0.25)
     @ObservedObject private var timer = FocusTimer.shared
 
     var body: some View {
@@ -134,7 +193,7 @@ struct TimerRing: View {
                 Circle().stroke(.white.opacity(0.2), lineWidth: 2)
                 Circle()
                     .trim(from: 0, to: timer.fraction(at: ctx.date))
-                    .stroke(accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .stroke(Self.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(String(Int((timer.remaining(at: ctx.date) / 60).rounded(.up))))
                     .font(.system(size: 8, weight: .bold).monospacedDigit())
@@ -162,18 +221,16 @@ struct TimerDigits: View {
     }
 }
 
-/// Taymer sahifasi. Balandligi pleyernikiga teng (Island.timerBody): sahifa almashganda island sakramaydi.
+/// Taymer sahifasi. Balandliklar TimerModule formulasiga 1:1 mos.
 struct TimerPage: View {
-    @ObservedObject var island: Island
     var accent: Color
     @ObservedObject private var timer = FocusTimer.shared
     @ObservedObject private var awake = KeepAwake.shared
     @ObservedObject private var language = Language.shared
+    @State private var seen = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: island.notch.height + Island.topGap)
-
             ZStack {
                 if let done = timer.finished {
                     Text(done == .focus ? L.focusDone : L.restDone)
@@ -188,10 +245,10 @@ struct TimerPage: View {
                         .transition(.opacity)
                 }
             }
-            .frame(height: Island.control + 4) // Segmented: control - 4 va ichki 2+2, chekka uchun joy
+            .frame(height: TimerModule.segment)
             .animation(.easeInOut(duration: 0.2), value: timer.finished)
 
-            Color.clear.frame(height: Island.timerGap)
+            Color.clear.frame(height: TimerModule.gap)
 
             HStack(spacing: 18) {
                 adjust("minus", -1)
@@ -200,9 +257,9 @@ struct TimerPage: View {
                     .frame(width: 110)
                 adjust("plus", 1)
             }
-            .frame(height: Island.timerDigits)
+            .frame(height: TimerModule.digits)
 
-            Color.clear.frame(height: Island.timerGap)
+            Color.clear.frame(height: TimerModule.gap)
 
             ZStack {
                 HStack(spacing: 30) {
@@ -217,11 +274,10 @@ struct TimerPage: View {
                 }
             }
             .frame(height: Island.control)
-
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, Island.pad)
-        .frame(width: island.expandedSize.width, height: island.expandedSize.height)
+        // Xabar kursor kelib ko'rilgandan keyingina o'chadi: sahifa o'zi ochilib yopilsa, qoladi.
+        .onHover { if $0 { seen = true } }
+        .onDisappear { if seen { timer.acknowledge() } }
     }
 
     private func adjust(_ symbol: String, _ direction: Int) -> some View {

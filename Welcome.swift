@@ -24,7 +24,7 @@ struct WelcomeView: View {
     var onDone: () -> Void
 
     @StateObject private var player = Player()
-    @StateObject private var island = Island()
+    @StateObject private var island = Island(modules: Modules([]))
     @ObservedObject private var language = Language.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 

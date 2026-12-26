@@ -1,6 +1,6 @@
 import Combine
-import Foundation
 import IOKit.ps
+import SwiftUI
 
 /// Quvvat manbai: zaryadlagich ulanganda va batareya kamayganda bir marta xabar beradi (ochiq IOKit, taymersiz).
 final class Battery {
@@ -20,7 +20,7 @@ final class Battery {
         }
     }
 
-    enum Notice: Equatable {
+    enum Event: Equatable {
         case charging(Int), low(Int)
 
         var percent: Int {
@@ -32,7 +32,7 @@ final class Battery {
     static let shared = Battery()
     private static let lowLevels = [20, 10]
 
-    let notices = PassthroughSubject<Notice, Never>()
+    let notices = PassthroughSubject<Event, Never>()
     private var last: Status?
     private var source: CFRunLoopSource?
 
@@ -51,7 +51,7 @@ final class Battery {
     }
 
     /// Faqat holat o'zgarganda: ulanganda yoki batareya 20% va 10% dan pastga tushganda.
-    static func notice(from old: Status, to new: Status) -> Notice? {
+    static func notice(from old: Status, to new: Status) -> Event? {
         if new.pluggedIn { return old.pluggedIn ? nil : .charging(new.percent) }
         return lowLevels.contains { new.percent <= $0 && old.percent > $0 } ? .low(new.percent) : nil
     }
@@ -76,4 +76,24 @@ final class Battery {
         last = new
         if let notice = Self.notice(from: old, to: new) { notices.send(notice) }
     }
+}
+
+/// Zaryad xabarlari. Sahifasi yo'q: foiz bosh sahifada turadi.
+final class BatteryModule: IslandModule {
+    private var subscription: AnyCancellable?
+
+    init() {
+        super.init(id: "battery", symbol: "bolt.fill", defaultOn: true)
+        subscription = Battery.shared.notices.sink { [weak self] event in
+            self?.post(Notice(symbol: event.isLow ? "battery.25percent" : "bolt.fill", tint: event.isLow ? .red : .green,
+                              title: event.isLow ? L.batteryLow : L.charging, text: "\(event.percent)%",
+                              waits: event.isLow))
+        }
+    }
+
+    override var title: String { L.battery }
+    private static let hasBattery = Battery.read() != nil
+    override var isAvailable: Bool { Self.hasBattery }
+    override func start() { Battery.shared.start() }
+    override func stop() { Battery.shared.stop() }
 }

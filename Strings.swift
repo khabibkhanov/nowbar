@@ -29,9 +29,10 @@ final class Language: ObservableObject {
     }
 }
 
-/// Ilovadagi barcha matnlar. Yangi matn shu yerga uchala tilda qo'shiladi: bittasi yetishmasa, kod yig'ilmaydi.
+/// Ilovadagi barcha matnlar. Yangi matn shu yerga (modul matnlari modul fayliga, `extension L`) uchala tilda
+/// qo'shiladi: bittasi yetishmasa, kod yig'ilmaydi.
 enum L {
-    private static func t(_ uz: String, _ ru: String, _ en: String) -> String {
+    static func t(_ uz: String, _ ru: String, _ en: String) -> String {
         switch Language.shared.current {
         case .ru: return ru
         case .en: return en

@@ -11,8 +11,6 @@ struct IslandSettings: View {
     @ObservedObject private var lyrics = Lyrics.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
-    private let hasBattery = Battery.read() != nil
-
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     }
@@ -58,8 +56,7 @@ struct IslandSettings: View {
 
             row(L.extras) {
                 HStack(spacing: 6) {
-                    chip(L.timer, "timer", on: $island.timerEnabled)
-                    if hasBattery { chip(L.battery, "bolt.fill", on: $island.batteryNotices) }
+                    ForEach(island.modules.all.filter(\.isAvailable)) { chip($0) }
                 }
             }
 
@@ -123,8 +120,8 @@ struct IslandSettings: View {
     }
 
     /// Qo'shimcha funksiya tugmasi: har biriga alohida qator ochilmaydi, sozlamalar ixcham qoladi.
-    private func chip(_ title: String, _ symbol: String, on: Binding<Bool>) -> some View {
-        IslandPill(title: title, symbol: symbol, highlight: on.wrappedValue ? player.accent : nil) { on.wrappedValue.toggle() }
+    private func chip(_ module: IslandModule) -> some View {
+        IslandPill(title: module.title, symbol: module.symbol, highlight: module.isOn ? player.accent : nil) { module.isOn.toggle() }
     }
 
     private func row<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {

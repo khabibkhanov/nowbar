@@ -5,7 +5,7 @@ extension Island.Page {
         switch self {
         case .home: return "house.fill"
         case .player: return "music.note"
-        case .timer: return "timer"
+        case .module(let id): return Modules.shared[id]?.symbol ?? ""
         case .settings: return "gearshape.fill"
         case .notice: return ""
         }
@@ -15,7 +15,7 @@ extension Island.Page {
         switch self {
         case .home: return L.home
         case .player: return L.music
-        case .timer: return L.timer
+        case .module(let id): return Modules.shared[id]?.title ?? ""
         case .settings: return L.settings
         case .notice: return ""
         }
@@ -65,14 +65,20 @@ struct PageStrip: View {
 struct HomePage: View {
     @ObservedObject var player: Player
     @ObservedObject var island: Island
-    @ObservedObject private var timer = FocusTimer.shared
 
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: island.notch.height + Island.topGap)
             clock.frame(height: Island.homeClock)
+            // Tartibi Island.opening bilan bir xil: avval modullar (muhimligi bo'yicha), keyin musiqa.
+            ForEach(island.modules.active.prefix(Island.homeRows - (island.hasTrack ? 1 : 0)), id: \.module.id) { item in
+                gap
+                row(.module(item.module.id)) { item.activity.icon.frame(width: 28, height: 28) } text: {
+                    Text(item.activity.title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
+                    item.activity.text.font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
+                } trailing: { item.activity.trailing }
+            }
             if island.hasTrack { gap; music }
-            if island.timerActive { gap; focus }
             if island.activeCount == 0 { gap; nothing }
             Spacer(minLength: 0)
         }
@@ -118,19 +124,6 @@ struct HomePage: View {
         }
     }
 
-    private var focus: some View {
-        row(.timer) {
-            TimerRing(accent: player.accent).scaleEffect(1.4).frame(width: 28, height: 28)
-        } text: {
-            Text(timer.mode == .focus ? L.focus : L.rest)
-                .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.white)
-            TimerDigits(size: 11, weight: .regular).foregroundStyle(.white.opacity(0.55))
-        } trailing: {
-            IslandControl(symbol: timer.endsAt == nil ? "play.fill" : "pause.fill", size: 14) { timer.toggle() }
-            IslandControl(symbol: "xmark", size: 12) { timer.reset() }
-        }
-    }
-
     private var nothing: some View {
         row(.player) {
             Image(systemName: "music.note").font(.system(size: 13, weight: .semibold))
@@ -154,7 +147,7 @@ struct HomePage: View {
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .onTapGesture { island.page = page }
+            .onTapGesture { if island.pages.contains(page) { island.page = page } }
             trailing()
         }
         .padding(.leading, 7)

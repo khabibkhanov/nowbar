@@ -23,7 +23,7 @@ enum AssetRenderer {
             ("lyrics-line", false, true, .player, true, false),
             ("home", true, true, .home, false, true),
             ("home-idle", true, false, .home, false, false),
-            ("timer", true, true, .timer, false, true),
+            ("timer", true, true, .module("timer"), false, true),
             ("timer-collapsed", false, true, .player, false, true),
             ("timer-only", false, false, .player, false, true),
             ("notice", true, true, .notice, false, false),
@@ -38,12 +38,24 @@ enum AssetRenderer {
             island.showsLyricsLine = state.lyrics
             Lyrics.shared.showDemo(enabled: state.lyrics)
             FocusTimer.shared.showDemo(running: state.timer)
-            island.timerActive = state.timer
-            island.notice = .charging(92)
+            island.notice = Notice(symbol: "bolt.fill", tint: .green, title: L.charging, text: "92%")
             let height = state.expanded ? island.expandedSize.height + 70 : 120
             let shot = DemoStage(player: player, island: island, animated: false)
                 .frame(width: 560, height: height)
             save(shot, scale: 2, to: dir.appendingPathComponent("island-\(state.name).png"))
+        }
+
+        // Har bir modul sahifasi: module-<id>.png.
+        for module in Modules.shared.all where module.pageHeight != nil {
+            module.showDemo()
+            let island = Island()
+            island.hasTrack = true
+            island.visible = true
+            island.expanded = true
+            island.page = .module(module.id)
+            save(DemoStage(player: player, island: island, animated: false)
+                    .frame(width: 560, height: island.expandedSize.height + 70),
+                 scale: 2, to: dir.appendingPathComponent("module-\(module.id).png"))
         }
 
         // Ijtimoiy tarmoq va GitHub ulashish rasmi (og:image, social preview): 1280x640.
